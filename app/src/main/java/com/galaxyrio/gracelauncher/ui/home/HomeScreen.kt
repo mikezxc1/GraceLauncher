@@ -75,6 +75,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
@@ -483,13 +484,22 @@ fun HomeScreen(
             val headerMaxHeight = (available - minListHeight - minContentHeight).coerceAtLeast(0.dp)
             val visibleHeaderHeight = if (showFixedHeader) fixedHeaderHeight else 0.dp
             val fixedContentMaxHeight = (available - visibleHeaderHeight - minListHeight).coerceAtLeast(0.dp)
+            val clockStyle = uiState.settings.clockStyle
+            val configuredHeight = clockStyle.mergedHeaderHeightDp?.takeIf { it > 0 }
+                ?.coerceAtMost(headerMaxHeight.value.toInt())
             Column(Modifier.fillMaxSize().padding(top = resolvedTop)) {
                 if (showFixedHeader) {
-                    Box(Modifier.fillMaxWidth()
-                        .heightIn(max = headerMaxHeight)
-                        .onSizeChanged { fixedHeaderHeight = with(density) { it.height.toDp() } }
-                        .verticalScroll(rememberScrollState())
-                        .testTag("home_fixed_clock")) {
+                    val headerModifier = if (configuredHeight != null) {
+                        Modifier.fillMaxWidth()
+                            .height(configuredHeight.dp)
+                            .onSizeChanged { fixedHeaderHeight = with(density) { it.height.toDp() } }
+                    } else {
+                        Modifier.fillMaxWidth()
+                            .heightIn(max = headerMaxHeight)
+                            .onSizeChanged { fixedHeaderHeight = with(density) { it.height.toDp() } }
+                            .verticalScroll(rememberScrollState())
+                    }
+                    Box(headerModifier.clipToBounds().testTag("home_fixed_clock")) {
                         Box(Modifier.fillMaxWidth()
                             .padding(start = uiState.settings.listAppearance.startPadding,
                                 end = uiState.settings.listAppearance.endPadding)) {

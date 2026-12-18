@@ -162,6 +162,7 @@ fun HomeScreen(
     appListContent: (LazyListScope.() -> Unit)? = null,
     appListCount: Int = 0,
     onHomeItemCountChanged: (Int) -> Unit = {},
+    selectedLetter: String? = null,
 ) {
     val now by rememberHomeTime()
     val headphones by rememberHeadphonesConnected()
@@ -176,11 +177,6 @@ fun HomeScreen(
     val categoryIcons = uiState.appCategories.associate { it.key to it.icon }
     val entriesByKey = entries.associateBy { it.key }
     val mergedAppListContent = if (fixedHeader) appListContent else null
-    val homeItemCount = entries.size + if (mergedAppListContent != null && appListCount > 0) 1 else 0
-    val reportHomeItemCount by rememberUpdatedState(onHomeItemCountChanged)
-    LaunchedEffect(fixedHeader, homeItemCount) {
-        if (fixedHeader) reportHomeItemCount(homeItemCount)
-    }
     val favoriteFolders = (uiState.folders + uiState.favoriteFolders).associateBy { it.id }
     var idleMediaDismissed by rememberSaveable(uiState.settings.mediaAlwaysVisible, uiState.settings.mediaPlayer) { mutableStateOf(false) }
     LaunchedEffect(uiState.homeMedia?.sessionId, uiState.homeMedia?.revision) {
@@ -192,7 +188,8 @@ fun HomeScreen(
         title = stringResource(R.string.media_idle_title), artist = stringResource(R.string.media_idle_summary),
         playing = false, canToggle = true, canPrevious = false, canNext = false,
     ) else null
-    val listState = providedListState ?: rememberLazyListState()
+    val fallbackListState = rememberLazyListState()
+    val listState = providedListState ?: fallbackListState
     val homeLayout = uiState.settings.homeLayout
     var topOffset by remember(homeLayout.topOffsetDp) { mutableFloatStateOf(homeLayout.topOffsetDp) }
     var capturedBaseline by rememberSaveable { mutableStateOf<Float?>(null) }
@@ -209,6 +206,12 @@ fun HomeScreen(
         FavoritesReorderState(listState, entries.map { it.key }, { saveOrder(it) }) {
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
+    }
+    val homeItemCount = reorder.keys.count { it in entriesByKey } +
+        if (mergedAppListContent != null && appListCount > 0) 1 else 0
+    val reportHomeItemCount by rememberUpdatedState(onHomeItemCountChanged)
+    LaunchedEffect(fixedHeader, homeItemCount) {
+        if (fixedHeader) reportHomeItemCount(homeItemCount)
     }
     var selectedWidget by rememberSaveable { mutableStateOf<String?>(null) }
     var resizing by remember { mutableStateOf(false) }
@@ -276,19 +279,19 @@ fun HomeScreen(
     val doubleTapSlop = remember(context, density) { android.view.ViewConfiguration.get(context).scaledDoubleTapSlop.toFloat() }
     val minimumTop = stableStatusBarInset() + 8.dp
     val bottomInset = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
-    LaunchedEffect(editingLayout, homeLayout.homeOrder) {
+    LaunchedEffect(fixedHeader, editingLayout, homeLayout.homeOrder) {
         baselinePinned = true
         if (editingLayout && !homeLayout.baselineEnabled) listState.scrollToItem(0)
     }
     val userIsEditing by rememberUpdatedState(widgetEditing || resizing || editingLayout)
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress }.collect {
-            if (it && !userIsEditing) baselinePinned = false
+            if (it && !userIsEditing && !fixedHeader) baselinePinned = false
         }
     }
     val overscroll = rememberOverscrollEffect()
     val gesturesEnabled = widgetInputEnabled && !editingLayout && !widgetEditing && uiState.settings.homeGestures.enabled &&
-        !uiState.isLoadingSettings && !uiState.settingsLoadFailed
+        !uiState.isLoadingSettings && !uiState.settingsLoadFailed && (!fixedHeader || selectedLetter == null)
     val doubleTapEnabled = gesturesEnabled && uiState.settings.homeGestures.doubleTap.active
     val latestGestures by rememberUpdatedState(uiState.settings.homeGestures)
     val latestEnabled by rememberUpdatedState(gesturesEnabled)
@@ -315,7 +318,8 @@ fun HomeScreen(
         }) {
         val availableHeight = (maxHeight - bottomInset).coerceAtLeast(0.dp)
         val maximumTop = (availableHeight - 56.dp).coerceAtLeast(minimumTop)
-        val resolvedTop = (topSpace + topOffset.dp).coerceIn(minimumTop, maximumTop)
+        val headerBaseTop = if (fixedHeader) minimumTop else topSpace
+        val resolvedTop = (headerBaseTop + topOffset.dp).coerceIn(minimumTop, maximumTop)
         val baselineOffset = homeLayout.baselineOffsetDp ?: capturedBaseline
         val baselineTop = (topSpace + topOffset.dp + (baselineOffset ?: 0f).dp).coerceIn(minimumTop, maximumTop)
         val baselineIndex = reorder.keys.indexOf(GraceWidget.Baseline.key)
@@ -350,7 +354,7 @@ fun HomeScreen(
                 clockActive = inputEnabled)
         }
         if (showFixedHeader) {
-            Box(Modifier.fillMaxWidth().padding(top = topSpace).testTag("home_fixed_clock")) {
+            Box(Modifier.fillMaxWidth().padding(top = resolvedTop).testTag("home_fixed_clock")) {
                 Box(Modifier.fillMaxWidth()
                     .padding(start = uiState.settings.listAppearance.startPadding,
                         end = uiState.settings.listAppearance.endPadding)
@@ -369,7 +373,7 @@ fun HomeScreen(
             }
         }
         val listTopPadding = if (fixedHeader) {
-            maxOf(if (showFixedHeader) topSpace + fixedHeaderHeight else minimumTop, toolbarHeight)
+            maxOf(if (showFixedHeader) resolvedTop + fixedHeaderHeight else minimumTop, toolbarHeight)
         } else toolbarHeight
         LazyColumn(
             state = listState,
@@ -380,7 +384,8 @@ fun HomeScreen(
                 top = if (fixedHeader) 0.dp else ((anchoredOrigin ?: if (baselineIndex >= 0) baselineTop else resolvedTop) - toolbarHeight).coerceAtLeast(0.dp),
                 bottom = if (fixedHeader) 24.dp + bottomInset else if (baselineIndex >= 0 && (anchoredOrigin == null || anchoredOrigin < toolbarHeight))
                     (availableHeight - baselineTop).coerceAtLeast(72.dp + bottomInset) else 72.dp + bottomInset),
-            userScrollEnabled = !editingLayout && reorder.draggingKey == null && !resizing,
+            userScrollEnabled = !editingLayout && reorder.draggingKey == null && !resizing &&
+                !(fixedHeader && selectedLetter != null),
             overscrollEffect = null,
         ) {
             items(reorder.keys.mapNotNull(entriesByKey::get), key = { FavoritesReorderState.itemKey(it.key) }) { entry ->
@@ -616,8 +621,9 @@ fun HomeScreen(
             onReset = { topOffset = 0f; onTopOffsetChange(0f) },
             onDelta = { delta ->
                 val anchorOffset = if (baselineIndex >= 0) baselineOffset ?: 0f else 0f
-                val current = (topSpace.value + topOffset + anchorOffset).coerceIn(minimumTop.value, maximumTop.value)
-                topOffset = (current + delta).coerceIn(minimumTop.value, maximumTop.value) - topSpace.value - anchorOffset
+                val topBase = if (fixedHeader) minimumTop.value else topSpace.value
+                val current = (topBase + topOffset + anchorOffset).coerceIn(minimumTop.value, maximumTop.value)
+                topOffset = (current + delta).coerceIn(minimumTop.value, maximumTop.value) - topBase - anchorOffset
             }, onFinished = { onTopOffsetChange(topOffset) },
             modifier = Modifier.padding(start = uiState.settings.listAppearance.startPadding, end = uiState.settings.listAppearance.endPadding)
                 .offset(y = (if (baselineIndex >= 0) baselineTop else resolvedTop) - 20.dp))

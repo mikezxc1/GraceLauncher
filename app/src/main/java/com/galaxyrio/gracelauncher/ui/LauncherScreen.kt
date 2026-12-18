@@ -611,14 +611,18 @@ fun LauncherRoute(
                     actions.updateSettings {
                         it.copy(listAppearance = it.listAppearance.copy(appListMode = AppListMode.Merged))
                     }
-                }) { Text(stringResource(R.string.app_list_mode_prompt_merged)) }
+                }, modifier = Modifier.testTag("app_list_mode_prompt_merged")) {
+                    Text(stringResource(R.string.app_list_mode_prompt_merged))
+                }
             },
             dismissButton = {
                 TextButton(onClick = {
                     actions.updateSettings {
                         it.copy(listAppearance = it.listAppearance.copy(appListMode = AppListMode.Separate))
                     }
-                }) { Text(stringResource(R.string.app_list_mode_prompt_separate)) }
+                }, modifier = Modifier.testTag("app_list_mode_prompt_separate")) {
+                    Text(stringResource(R.string.app_list_mode_prompt_separate))
+                }
             },
         )
     }
@@ -1006,7 +1010,7 @@ internal fun LauncherScreen(
                     overlay = LauncherOverlay.Folder(latestUiState.privateFolder, bounds)
                 } else if (latestUiState.settings.privateSpace.display == PrivateSpaceDisplay.List) privateListOpen = true
                 else if (latestUiState.settings.privateSpace.display == PrivateSpaceDisplay.Folder)
-                    overlay = LauncherOverlay.Folder(latestUiState.privateFolder, bounds)
+                    overlay = LauncherOverlay.Folder(latestUiState.privateFolder, bounds, fromAppList = true)
             }
         }
     }
@@ -1027,7 +1031,7 @@ internal fun LauncherScreen(
                 workListOpen = !workListOpen
                 selectedLetter = null
             }
-            else -> overlay = LauncherOverlay.Folder(folder, bounds)
+            else -> overlay = LauncherOverlay.Folder(folder, bounds, fromAppList = fromAppList)
         }
     }
     val openFolder: (LauncherFolder, Rect) -> Unit = { folder, bounds -> openFolderFrom(folder, bounds, fromAppList = false) }
@@ -1052,7 +1056,7 @@ internal fun LauncherScreen(
         } else {
             val current = overlay as? LauncherOverlay.Folder
             if (current?.folder?.id == folder.id) current.reveal.expanded = expanded
-            else overlay = LauncherOverlay.Folder(folder, bounds, ShortcutRevealState(expanded, dragging = true))
+            else overlay = LauncherOverlay.Folder(folder, bounds, ShortcutRevealState(expanded, dragging = true), fromAppList = fromAppList)
         }
     }
     val dragFolder: (LauncherFolder, Rect, Boolean) -> Unit = { folder, bounds, expanded ->
@@ -1310,6 +1314,7 @@ internal fun LauncherScreen(
                 appListContent = mergedAppListContent,
                 appListCount = model.items.size,
                 onHomeItemCountChanged = { homeItemCount = it },
+                selectedLetter = selectedLetter,
                 modifier = Modifier.fillMaxSize(),
             )
            } else {
@@ -1402,6 +1407,7 @@ internal fun LauncherScreen(
                     if (letter == null) {
                         selectedLetter = null
                     } else {
+                        if (homePager.currentPage != 0) pageScope.launch { homePager.scrollToPage(0) }
                         selectedLetter = letter
                         mergedListState.requestScrollToItem(homeItemCount + model.indexOfSection(letter))
                     }
@@ -1434,7 +1440,7 @@ internal fun LauncherScreen(
                 homePager.currentPage == 1 || !(showHomeAlphabet || alphabet.showInAppList)
             } else if (drawerOpen) !alphabet.showInAppList else !showHomeAlphabet || homePager.currentPage == 1,
         )
-        if (!editingWidgetScreen && !editingHomeContent && ((!drawerOpen && editingHome) || uiState.settings.graceButton.isVisible(drawerOpen))) {
+        if (!editingWidgetScreen && !editingHomeContent && ((!drawerOpen && editingHome) || uiState.settings.graceButton.isVisible(drawerOpen || merged))) {
             val buttonBounds = uiState.settings.graceButton.layout.bounds(maxWidth.value, maxHeight.value,
                 statusBarHeight.value, bottomInset.value)
             // 只在选了自定义图片/图标包时才用图片，内置建议图标走矢量线条（本身无底）。

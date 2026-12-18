@@ -58,7 +58,7 @@ sealed interface LauncherOverlay {
     data class AppDetails(val app: LauncherApp, val popupOwner: LauncherApp? = null, val returnTo: Folder? = null, val fromAppList: Boolean = false) : LauncherOverlay
     data class IconDesigner(val app: LauncherApp, val popupOwner: LauncherApp? = null, val returnTo: Folder? = null, val fromAppList: Boolean = false) : LauncherOverlay
     data class EditPopup(val app: LauncherApp, val fromAppList: Boolean = false) : LauncherOverlay
-    data class Folder(val folder: LauncherFolder, val anchor: Rect, val reveal: ShortcutRevealState = ShortcutRevealState()) : LauncherOverlay
+    data class Folder(val folder: LauncherFolder, val anchor: Rect, val reveal: ShortcutRevealState = ShortcutRevealState(), val fromAppList: Boolean = false) : LauncherOverlay
     data class FolderSettings(val folderId: String) : LauncherOverlay
     data class Categories(val app: LauncherApp, val fromAppList: Boolean = false) : LauncherOverlay
     data class CategoryApps(val name: String) : LauncherOverlay
@@ -204,7 +204,7 @@ internal fun LauncherOverlays(
             else onChange(LauncherOverlay.FolderSettings(folder.id))
         })
         FolderPopup(
-            showNames = uiState.settings.listAppearance.showNames(favoritesSurface, insideFolder = true),
+            showNames = uiState.settings.listAppearance.showNames(favoritesSurface && !overlay.fromAppList, insideFolder = true),
             folder = folder, apps = members, anchor = overlay.anchor, reveal = overlay.reveal,
             uiState = uiState, actions = actions,
             onOpenAppPopup = { app, bounds -> onChange(LauncherOverlay.Shortcuts(app, bounds)) },
@@ -212,7 +212,8 @@ internal fun LauncherOverlays(
                 if ((isPrivate || isWork) && member.folderId == folder.id) edit?.invoke()
                 else onChange(LauncherOverlay.AppDetails(member,
                     if (member.folderId == null && !isRecent && !isWork && !(isPrivate && uiState.settings.privateSpace.exposesApps)) uiState.folderItem(folder) else null,
-                    returnTo = overlay.takeIf { isPrivate || isRecent || isWork }))
+                    returnTo = overlay.takeIf { isPrivate || isRecent || isWork },
+                    fromAppList = overlay.fromAppList))
             },
             onDismiss = { if (isPrivate) actions.closePrivateSpace(); onChange(null) },
             onLaunchApp = launchPopupItem,

@@ -13,6 +13,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.galaxyrio.gracelauncher.data.AppListMode
 import com.galaxyrio.gracelauncher.ui.LauncherRoute
 import com.galaxyrio.gracelauncher.ui.LauncherViewModel
 import com.galaxyrio.gracelauncher.ui.theme.GraceLauncherTheme
@@ -35,6 +36,17 @@ class ClockRouteTest {
         InstrumentationRegistry.getInstrumentation().runOnMainSync { store.clear() }
     }
 
+    private fun dismissInitialAppListModePrompt() {
+        compose.waitUntil(5_000) { !viewModel.uiState.value.isLoadingSettings }
+        val state = viewModel.uiState.value
+        if (!state.settingsLoadFailed && state.settings.listAppearance.appListMode == AppListMode.Unset) {
+            compose.waitUntil(5_000) {
+                compose.onAllNodesWithTag("app_list_mode_prompt_separate").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag("app_list_mode_prompt_separate").performClick()
+        }
+    }
+
     private fun showHome(hasHandler: Boolean) {
         compose.setContent {
             val context = LocalContext.current
@@ -49,6 +61,7 @@ class ClockRouteTest {
                 GraceLauncherTheme(darkTheme = false, dynamicColor = false) { LauncherRoute(viewModel) }
             }
         }
+        dismissInitialAppListModePrompt()
     }
 
     @Test fun successfulStandardIntentDoesNotOpenThePicker() {

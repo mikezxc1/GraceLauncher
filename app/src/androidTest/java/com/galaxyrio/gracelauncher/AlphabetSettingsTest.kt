@@ -52,9 +52,11 @@ class AlphabetSettingsTest {
         IconShape.entries.forEach { shape ->
             val alphabet = AlphabetAppearance(fontId = "imported.ttf", fontColor = IconColor(0xFF34ABCD.toInt()),
                 fontSize = 24, indicatorShape = shape, pebbleRoundness = 64, squareCornerRadius = 45,
-                cookieSides = 9, topPercent = 20, bottomPercent = 80, freeMovement = true)
+                cookieSides = 9, topPercent = 20, bottomPercent = 80, freeMovement = true, horizontalPercent = 37)
             val list = ListAppearance(fontSize = 18, fontColor = IconColor(-1), alphabet = alphabet)
-            assertEquals(list, ListAppearance.decode(list.encode()))
+            val roundTripped = ListAppearance.decode(list.encode())
+            assertEquals(list, roundTripped)
+            assertEquals(37, roundTripped.alphabet.horizontalPercent)
         }
     }
 

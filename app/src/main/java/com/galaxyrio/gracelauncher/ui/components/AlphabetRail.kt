@@ -112,6 +112,7 @@ fun AlphabetRail(
     doubleTapIntervalMs: Int? = null,
     categorySections: Map<String, AppCategory> = emptyMap(),
     showRightTouchArea: Boolean = false,
+    viewportWidth: Dp? = null,
 ) {
     if (letters.isEmpty()) return
     val appearance = LocalLauncherAppearance.current
@@ -146,6 +147,9 @@ fun AlphabetRail(
     val waveRadius = with(density) { 82.dp.toPx() }
     val basePull = with(density) { 50.dp.toPx() }
     val rightTouchWidth = (alphabet?.rightTouchWidth?.coerceIn(28, 56) ?: 48).dp
+    val railSpan = maxOf(48.dp, rightTouchWidth)
+    val horizontalShiftDp = alphabet?.horizontalOffsetDp(viewportWidth?.value ?: 0f, railSpan.value) ?: 0f
+    val horizontalShiftPx = with(density) { horizontalShiftDp.dp.roundToPx() }
     val railWidth = with(density) { 48.dp.toPx() }
     val rightAligned by rememberUpdatedState(LocalLayoutDirection.current == LayoutDirection.Ltr)
     val indicatorSize = with(density) { 46.dp.toPx() }
@@ -153,8 +157,12 @@ fun AlphabetRail(
     // Leave room for the rail's widest glyph (or its 18dp home star),
     // independently of the larger indicator's radius and animation scale.
     val railGlyphHalfWidth = with(density) { maxOf(18.dp.toPx(), fontSize.toPx()) / 2f }
-    // Only visuals move. The pointer surface stays put, avoiding coordinate feedback
-    // when the rail floats beyond its configured range.
+    val glyphLeftPx = viewportWidth?.let { width ->
+        with(density) { width.toPx() } - railWidth - horizontalShiftPx.toFloat()
+    } ?: Float.POSITIVE_INFINITY
+    val indicatorOnRight = horizontalShiftPx > 0 && glyphLeftPx < indicatorSize + indicatorGap + railGlyphHalfWidth
+    // Wave and drift move only visuals. The pointer surface stays put for those,
+    // avoiding coordinate feedback when the rail floats beyond its configured range.
     val drift by animateFloatAsState(
         targetValue = if (state.active) state.drift else 0f,
         animationSpec = if (state.active) snap() else spring(dampingRatio = .8f, stiffness = 500f),
@@ -252,19 +260,26 @@ fun AlphabetRail(
     }
 
     // Two touch regions, one visual rail and one scrub state. No second alphabet is drawn.
-    Box(modifier.then(if (leftTouchEnabled) Modifier.fillMaxWidth() else Modifier.width(maxOf(48.dp, rightTouchWidth))).height(touchHeight)) {
+    Box(modifier.then(
+        when {
+            viewportWidth != null -> Modifier.width(viewportWidth)
+            leftTouchEnabled -> Modifier.fillMaxWidth()
+            else -> Modifier.width(railSpan)
+        }
+    ).height(touchHeight)) {
         if (leftTouchEnabled) Box(Modifier.align(Alignment.TopStart).width(28.dp).height(touchHeight)
             .onGloballyPositioned { leftTouchOrigin = it.positionInRoot() }
             .testTag("alphabet_left_touch").then(touchSurface(true)).clearAndSetSemantics {})
         Box(
-            Modifier.align(Alignment.TopEnd).width(rightTouchWidth).height(touchHeight)
+            Modifier.align(Alignment.TopEnd).offset { IntOffset(-horizontalShiftPx, 0) }
+                .width(rightTouchWidth).height(touchHeight)
                 .then(if (showRightTouchArea) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)) else Modifier)
                 .onGloballyPositioned { rightTouchOrigin = it.positionInRoot() }
                 .testTag("alphabet_rail")
                 .semantics { contentDescription = railDescription }
                 .then(touchSurface(false)),
         )
-        // The glyphs and indicator keep their original position as the touch strip changes.
+        // The glyphs and indicator share the horizontal offset with the right touch strip.
         Box(Modifier.align(Alignment.TopEnd).width(48.dp).height(touchHeight)) {
             entries.forEachIndexed { index, letter ->
                 val isSelected = if (state.active) state.selectedIndex == index else selectedLetter == letter
@@ -279,7 +294,7 @@ fun AlphabetRail(
                     modifier = Modifier
                         .width(48.dp)
                         .height(cellHeight)
-                        .offset { IntOffset(0, (railTopPx + index * cellHeightPx).roundToInt()) }
+                        .offset { IntOffset(-horizontalShiftPx, (railTopPx + index * cellHeightPx).roundToInt()) }
                         .testTag(if (letter == null) "alphabet_home" else "alphabet:$letter")
                         .graphicsLayer {
                             // Fade the glyphs only: keep the same touch surface alive
@@ -342,14 +357,19 @@ fun AlphabetRail(
             // themselves are always plain text without a surface or pill.
             Box(
                 modifier = Modifier
+                    .offset { IntOffset(-horizontalShiftPx, 0) }
                     .size(46.dp)
                     .graphicsLayer {
                         val extraPull = ((railWidth - state.fingerX) * 0.35f).coerceIn(0f, basePull)
                         // Use an edge-to-edge gap instead of a radius multiplier.
                         // Only the shared wave pull animates, so the bubble never
                         // crowds the rail while it appears or follows the finger.
-                        translationX = railWidth / 2f - indicatorSize - railGlyphHalfWidth - indicatorGap -
-                            (basePull + extraPull) * wave
+                        translationX = if (indicatorOnRight) {
+                            railWidth / 2f + railGlyphHalfWidth + indicatorGap
+                        } else {
+                            railWidth / 2f - indicatorSize - railGlyphHalfWidth - indicatorGap -
+                                (basePull + extraPull) * wave
+                        }
                         translationY = railTopPx + drift + (state.fingerY - indicatorSize / 2f)
                             .coerceIn(0f, (railHeightPx - indicatorSize).coerceAtLeast(0f))
                         alpha = wave

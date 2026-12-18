@@ -112,17 +112,17 @@ internal fun AlphabetSettings(uiState: LauncherUiState, actions: LauncherActions
                         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                         item("font") {
                             SettingsActionItem(stringResource(R.string.settings_font), appFontLabel(draft.fontId),
-                                0, 11, "alphabet_font", enabled = enabled, onClick = { dialog = "font" })
+                                0, 12, "alphabet_font", enabled = enabled, onClick = { dialog = "font" })
                         }
                         item("color") {
                             SettingsActionItem(stringResource(R.string.alphabet_letter_color), fontColorSummary(draft.fontColor, onWallpaper = true),
-                                1, 11, "alphabet_color", enabled = enabled, modifier = colorModifier, trailing = {
+                                1, 12, "alphabet_color", enabled = enabled, modifier = colorModifier, trailing = {
                                     Surface(Modifier.size(24.dp), shape = MaterialTheme.shapes.small,
                                         color = resolvedFontColor(draft.fontColor, onWallpaper = true)) {}
                                 }, onClick = { dialog = "color" })
                         }
                         item("font_size") {
-                            DesignerSegment(2, 11, "alphabet_font_size_control") {
+                            DesignerSegment(2, 12, "alphabet_font_size_control") {
                                 DesignerSlider(stringResource(R.string.clock_size), draft.fontSize.toFloat(), defaults.fontSize.toFloat(),
                                     10f..28f, enabled, "alphabet_font_size", suffix = "sp",
                                     onFinished = { value -> change { it.copy(fontSize = value.roundToInt()) } }) {
@@ -134,7 +134,7 @@ internal fun AlphabetSettings(uiState: LauncherUiState, actions: LauncherActions
                         // 放在字号后面，因为两者都是同一条视觉线（字的观感）。
                         // 范围 0~100，步长由 DesignerSlider 内部处理；默认 85 与旧版观感一致。
                         item("opacity") {
-                            DesignerSegment(3, 11, "alphabet_opacity_control") {
+                            DesignerSegment(3, 12, "alphabet_opacity_control") {
                                 DesignerSlider(stringResource(R.string.alphabet_opacity), draft.opacityPercent.toFloat(),
                                     defaults.opacityPercent.toFloat(), 0f..100f, enabled, "alphabet_opacity", suffix = "%",
                                     onFinished = { value -> change { it.copy(opacityPercent = value.roundToInt()) } }) {
@@ -143,7 +143,7 @@ internal fun AlphabetSettings(uiState: LauncherUiState, actions: LauncherActions
                             }
                         }
                         item("shape") {
-                            DesignerSegment(4, 11, "alphabet_shape") {
+                            DesignerSegment(4, 12, "alphabet_shape") {
                                 Text(stringResource(R.string.alphabet_indicator_shape))
                                 val design = IconDesign(shape = draft.indicatorShape, cookieSides = draft.cookieSides,
                                     pebbleRoundness = draft.pebbleRoundness, squareCornerRadius = draft.squareCornerRadius)
@@ -157,7 +157,7 @@ internal fun AlphabetSettings(uiState: LauncherUiState, actions: LauncherActions
                             }
                         }
                         item("top") {
-                            DesignerSegment(5, 11, "alphabet_top_control") {
+                            DesignerSegment(5, 12, "alphabet_top_control") {
                                 if (draft.topPercent == null) Text(
                                     stringResource(R.string.alphabet_automatic_spacing, AlphabetAppearance.DefaultStepDp.roundToInt()),
                                     Modifier.testTag("alphabet_top_automatic"), style = MaterialTheme.typography.labelMedium,
@@ -173,7 +173,7 @@ internal fun AlphabetSettings(uiState: LauncherUiState, actions: LauncherActions
                             }
                         }
                         item("bottom") {
-                            DesignerSegment(6, 11, "alphabet_bottom_control") {
+                            DesignerSegment(6, 12, "alphabet_bottom_control") {
                                 DesignerSlider(stringResource(R.string.alphabet_bottom), draft.bottomPercent.toFloat(),
                                     maxOf(defaults.bottomPercent, (draft.topPercent ?: 0) + 1).toFloat(),
                                     ((draft.topPercent ?: 0) + 1f)..100f, enabled, "alphabet_bottom",
@@ -182,12 +182,22 @@ internal fun AlphabetSettings(uiState: LauncherUiState, actions: LauncherActions
                                 }
                             }
                         }
+                        // 2026-12-18 新增：水平位置滑块。
+                        item("horizontal") {
+                            DesignerSegment(7, 12, "alphabet_horizontal_control") {
+                                DesignerSlider(stringResource(R.string.alphabet_horizontal), draft.horizontalPercent.toFloat(),
+                                    defaults.horizontalPercent.toFloat(), 0f..100f, enabled, "alphabet_horizontal", suffix = "%",
+                                    onFinished = { value -> change { it.copy(horizontalPercent = value.roundToInt()) } }) {
+                                    draft = draft.copy(horizontalPercent = it.roundToInt()).normalized()
+                                }
+                            }
+                        }
                         item("free") {
                             SettingsToggleItem(stringResource(R.string.alphabet_free_movement), null,
-                                draft.freeMovement, 7, 11, "alphabet_free_movement", enabled = enabled) { value -> change { it.copy(freeMovement = value) } }
+                                draft.freeMovement, 8, 12, "alphabet_free_movement", enabled = enabled) { value -> change { it.copy(freeMovement = value) } }
                         }
                         item("touch_width") {
-                            DesignerSegment(8, 11, "alphabet_touch_width_control") {
+                            DesignerSegment(9, 12, "alphabet_touch_width_control") {
                                 DesignerSlider(stringResource(R.string.alphabet_touch_width), draft.rightTouchWidth.toFloat(),
                                     defaults.rightTouchWidth.toFloat(), 28f..56f, enabled, "alphabet_touch_width", suffix = "dp",
                                     onFinished = { value -> change { it.copy(rightTouchWidth = value.roundToInt()) } }) {
@@ -197,12 +207,12 @@ internal fun AlphabetSettings(uiState: LauncherUiState, actions: LauncherActions
                         }
                         item("left") {
                             SettingsToggleItem(stringResource(R.string.list_left_alphabet), null,
-                                uiState.settings.listAppearance.leftAlphabet, 9, 11, "list_left_alphabet", enabled = enabled) { value ->
+                                uiState.settings.listAppearance.leftAlphabet, 10, 12, "list_left_alphabet", enabled = enabled) { value ->
                                 actions.updateSettings { current -> current.copy(listAppearance = current.listAppearance.copy(leftAlphabet = value)) }
                             }
                         }
                         item("show_in") {
-                            DesignerSegment(10, 11, "alphabet_show_in") {
+                            DesignerSegment(11, 12, "alphabet_show_in") {
                                 Text(stringResource(R.string.alphabet_show_in))
                                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                                     horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
@@ -252,6 +262,7 @@ private fun AlphabetPreview(uiState: LauncherUiState, draft: AlphabetAppearance,
                 categorySections = model.categorySections,
                 showRightTouchArea = showTouchArea,
                 topOffset = (viewportTop + layout.topDp - previewTop).dp, touchHeight = maxHeight,
+                viewportWidth = maxWidth,
                 modifier = Modifier.align(AbsoluteAlignment.TopRight))
         }
         FilledTonalIconToggleButton(checked = showTouchArea, onCheckedChange = { showTouchArea = it },

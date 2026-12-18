@@ -17,6 +17,26 @@ class AlphabetAppearanceTest {
         assertNull(value.fontId)
         assertNull(value.fontColor)
         assertNull(value.topPercent)
+        assertEquals(100, value.horizontalPercent)
+    }
+
+    @Test fun horizontalPositionIsClampedToItsRange() {
+        assertEquals(0, AlphabetAppearance(horizontalPercent = -5).normalized().horizontalPercent)
+        assertEquals(100, AlphabetAppearance(horizontalPercent = 200).normalized().horizontalPercent)
+    }
+
+    @Test fun horizontalOffsetUsesTheWholeViewportTrack() {
+        val value = AlphabetAppearance()
+        assertEquals(0f, value.horizontalOffsetDp(360f, 48f), .001f)
+        assertEquals(156f, value.copy(horizontalPercent = 50).horizontalOffsetDp(360f, 48f), .001f)
+        assertEquals(312f, value.copy(horizontalPercent = 0).horizontalOffsetDp(360f, 48f), .001f)
+        assertEquals(304f, value.copy(horizontalPercent = 0).horizontalOffsetDp(360f, 56f), .001f)
+        assertEquals(0f, value.copy(horizontalPercent = 0).horizontalOffsetDp(336f, 336f), .001f)
+        assertEquals(0f, value.copy(horizontalPercent = 0).horizontalOffsetDp(320f, 336f), .001f)
+        for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, -1f, 0f)) {
+            assertEquals(0f, value.horizontalOffsetDp(bad, 48f), .001f)
+            assertEquals(0f, value.horizontalOffsetDp(360f, bad), .001f)
+        }
     }
 
     @Test fun pageVisibilityUsesTheLegacyHomePreferenceUntilExplicitlyChanged() {

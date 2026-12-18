@@ -1272,6 +1272,7 @@ internal fun LauncherScreen(
             height = railLayout.heightDp.dp,
             topOffset = railLayout.topDp.dp,
             touchHeight = maxHeight,
+            viewportWidth = maxWidth,
             onLetterSelected = { letter ->
                 if (letter == null) {
                     drawerOpen = false

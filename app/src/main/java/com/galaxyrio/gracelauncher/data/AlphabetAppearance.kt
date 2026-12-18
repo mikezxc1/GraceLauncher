@@ -31,6 +31,8 @@ data class AlphabetAppearance(
     val showOnHome: Boolean? = null,
     val showInAppList: Boolean = true,
     val rightTouchWidth: Int = 36,
+    /** 0 moves the rail to the viewport's left edge; 100 keeps the original right alignment. */
+    val horizontalPercent: Int = 100,
 ) {
     fun showsOnHome(legacyHideAlphabet: Boolean): Boolean = showOnHome ?: !legacyHideAlphabet
 
@@ -40,6 +42,7 @@ data class AlphabetAppearance(
             opacityPercent = opacityPercent.coerceIn(0, 100),
             bottomPercent = bottomPercent.coerceIn((top ?: 0) + 1, 100),
             rightTouchWidth = rightTouchWidth.coerceIn(28, 56),
+            horizontalPercent = horizontalPercent.coerceIn(0, 100),
             pebbleRoundness = pebbleRoundness.coerceIn(0, 100),
             squareCornerRadius = squareCornerRadius.coerceIn(0, 100),
             cookieSides = cookieSides.takeIf { it in IconDesign.CookieSides } ?: 4)
@@ -56,6 +59,13 @@ data class AlphabetAppearance(
         return AlphabetRailLayout(bottom - height, height)
     }
 
+    internal fun horizontalOffsetDp(viewportWidthDp: Float, railSpanDp: Float): Float {
+        if (!viewportWidthDp.isFinite() || viewportWidthDp <= 0f ||
+            !railSpanDp.isFinite() || railSpanDp <= 0f) return 0f
+        val track = (viewportWidthDp - railSpanDp).coerceAtLeast(0f)
+        return track * (100 - horizontalPercent.coerceIn(0, 100)) / 100f
+    }
+
     internal fun json(): JSONObject = normalized().let { value -> JSONObject().apply {
         put("fontId", value.fontId ?: JSONObject.NULL); put("fontColor", value.fontColor?.json())
         put("fontSize", value.fontSize); put("indicatorShape", value.indicatorShape.name)
@@ -65,6 +75,7 @@ data class AlphabetAppearance(
         put("bottomPercent", value.bottomPercent); put("freeMovement", value.freeMovement)
         put("showOnHome", value.showOnHome ?: JSONObject.NULL); put("showInAppList", value.showInAppList)
         put("rightTouchWidth", value.rightTouchWidth)
+        put("horizontalPercent", value.horizontalPercent)
     } }
 
     companion object {
@@ -91,6 +102,7 @@ data class AlphabetAppearance(
                     showOnHome = if (it.isNull("showOnHome")) null else it.optBoolean("showOnHome", true),
                     showInAppList = it.optBoolean("showInAppList", defaults.showInAppList),
                     rightTouchWidth = it.optInt("rightTouchWidth", defaults.rightTouchWidth),
+                    horizontalPercent = it.optInt("horizontalPercent", defaults.horizontalPercent),
                 ).normalized()
             } ?: defaults
         }

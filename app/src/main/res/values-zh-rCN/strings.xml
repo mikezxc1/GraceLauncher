@@ -849,6 +849,7 @@
     <string name="alphabet_indicator_shape">指示器形状</string>
     <string name="alphabet_top">上限位置</string>
     <string name="alphabet_bottom">下限位置</string>
+    <string name="alphabet_horizontal">水平位置</string>
     <string name="alphabet_free_movement">字母表自由移动</string>
     <string name="alphabet_automatic_spacing">自动排列 · %1$d dp 间距</string>
     <string name="settings_palette_style">调色板风格</string>

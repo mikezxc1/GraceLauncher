@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.galaxyrio.gracelauncher.R
 import com.galaxyrio.gracelauncher.data.ClockColorPart
+import com.galaxyrio.gracelauncher.data.AppListMode
 import com.galaxyrio.gracelauncher.data.ClockElement
 import com.galaxyrio.gracelauncher.data.ClockRegions
 import com.galaxyrio.gracelauncher.data.ClockRegion
@@ -138,7 +139,8 @@ internal fun ClockStyleSettings(uiState: LauncherUiState, actions: LauncherActio
     fun comparableRegions(style: ClockStyle): ClockRegions = style.resolvedRegions().let { value ->
         value.copy(primaryFaces = ClockElement.entries.associateWith(value::face))
     }
-    val dirty = comparableRegions(draft) != comparableRegions(baseline) || draft.colors != baseline.colors
+    val dirty = comparableRegions(draft) != comparableRegions(baseline) || draft.colors != baseline.colors ||
+        draft.mergedHeaderHeightDp != baseline.mergedHeaderHeightDp
     fun updateRegions(transform: (ClockRegions) -> ClockRegions) {
         draft = draft.withRegions(transform(draft.resolvedRegions()))
         presetLayout = null
@@ -373,12 +375,34 @@ internal fun ClockStyleSettings(uiState: LauncherUiState, actions: LauncherActio
                                         }
                                     }
                                     ClockEditorPage.Presets -> Unit
-                                    ClockEditorPage.Style -> clockRegionSettings(regions, pageEnabled, uiState.settings.allowHapticFeedback,
-                                        onChange = ::updateRegions, onFont = { editingFont = it }, onWeatherIcons = { weatherIcons = true },
-                                        onWeatherContent = { editingContent = ClockContentPage.Weather },
-                                        onAgendaContent = { editingContent = ClockContentPage.Agenda },
-                                        onTaskContent = { editingContent = ClockContentPage.Task },
-                                        onRegionFont = { editingRegionFont = it })
+                                    ClockEditorPage.Style -> {
+                                        if (uiState.settings.listAppearance.effectiveAppListMode == AppListMode.Merged) {
+                                            val heightValue = draft.mergedHeaderHeightDp ?: 0
+                                            item("merged_home_layer_heading") {
+                                                SettingsHeading(stringResource(R.string.merged_home_layer))
+                                            }
+                                            clockSetting("merged_header_height") {
+                                                ClockSlider(
+                                                    stringResource(R.string.merged_header_height),
+                                                    heightValue, 0, 0..520, 1, 0, 1,
+                                                    "merged_header_height", pageEnabled,
+                                                    valueLabel = if (heightValue == 0) {
+                                                        stringResource(R.string.merged_header_height_auto)
+                                                    } else "$heightValue dp",
+                                                ) { value ->
+                                                    draft = draft.copy(
+                                                        mergedHeaderHeightDp = value.takeIf { it > 0 }?.coerceIn(0, 520),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        clockRegionSettings(regions, pageEnabled, uiState.settings.allowHapticFeedback,
+                                            onChange = ::updateRegions, onFont = { editingFont = it }, onWeatherIcons = { weatherIcons = true },
+                                            onWeatherContent = { editingContent = ClockContentPage.Weather },
+                                            onAgendaContent = { editingContent = ClockContentPage.Agenda },
+                                            onTaskContent = { editingContent = ClockContentPage.Task },
+                                            onRegionFont = { editingRegionFont = it })
+                                    }
                                 }
                             }
                         }

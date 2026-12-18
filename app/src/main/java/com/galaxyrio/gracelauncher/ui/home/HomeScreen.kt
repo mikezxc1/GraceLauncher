@@ -459,10 +459,14 @@ fun HomeScreen(
         }
         if (fixedHeader) {
             val minListHeight = 160.dp
+            val headerMaxHeight = (maxHeight - resolvedTop - minListHeight).coerceAtLeast(0.dp)
             val fixedContentMaxHeight = (maxHeight - resolvedTop - fixedHeaderHeight - minListHeight).coerceAtLeast(0.dp)
             Column(Modifier.fillMaxSize().padding(top = resolvedTop)) {
                 if (showFixedHeader) {
-                    Box(Modifier.fillMaxWidth().testTag("home_fixed_clock")) {
+                    Box(Modifier.fillMaxWidth()
+                        .heightIn(max = headerMaxHeight)
+                        .verticalScroll(rememberScrollState())
+                        .testTag("home_fixed_clock")) {
                         Box(Modifier.fillMaxWidth()
                             .padding(start = uiState.settings.listAppearance.startPadding,
                                 end = uiState.settings.listAppearance.endPadding)

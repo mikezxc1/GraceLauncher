@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -218,6 +219,7 @@ fun HomeScreen(
         if (fixedHeader) reportHomeItemCount(homeItemCount)
     }
     var selectedWidget by rememberSaveable { mutableStateOf<String?>(null) }
+    var fixedDragKey by remember { mutableStateOf<String?>(null) }
     var resizing by remember { mutableStateOf(false) }
     var dragged by remember { mutableStateOf(false) }
     // 2026-11-11 新增：桌面组件拖拽时的横向实时位移（dp）。
@@ -394,6 +396,7 @@ fun HomeScreen(
                     enabled = inputEnabled, editable = !homeLayout.editingLocked, haptics = uiState.settings.allowHapticFeedback,
                     horizontalInset = 0.dp,
                     horizontalBleed = 24.dp,
+                    outerVerticalPadding = if (inFixedColumn) 2.dp else 8.dp,
                     maxHeight = 1600,
                     onChange = { layout, save -> updateWidget(entry.key, layout, save) },
                     onResizing = { resizing = it },
@@ -401,11 +404,20 @@ fun HomeScreen(
                         dragOffsetX = 0f; dragged = false
                         if (inFixedColumn) {
                             totalXD = 0f; totalYD = 0f; dragAxis = 0
-                            selectedWidget = entry.key
+                            fixedDragKey = entry.key
                         } else reorder.start(entry.key)
                     },
                     onDrag = { dx, dy ->
-                        if (!inFixedColumn) {
+                        if (inFixedColumn) {
+                            if (dx != 0f || dy != 0f) dragged = true
+                            totalXD += dx; totalYD += dy
+                            if (dragAxis == 0 && kotlin.math.abs(totalXD) > kotlin.math.abs(totalYD) * 1.5f && kotlin.math.abs(totalXD) > 12f) {
+                                dragAxis = 1
+                            }
+                            if (dragAxis == 1) {
+                                dragOffsetX = (dragOffsetX + dx).coerceIn(-160f, 160f)
+                            }
+                        } else {
                             if (dx != 0f || dy != 0f) dragged = true
                             totalXD += dx; totalYD += dy
                             if (dragAxis == 0 && kotlin.math.abs(totalXD) > kotlin.math.abs(totalYD) * 1.5f && kotlin.math.abs(totalXD) > 12f) {
@@ -419,7 +431,14 @@ fun HomeScreen(
                         }
                     },
                     onDragEnd = { cancelled ->
-                        if (!inFixedColumn) {
+                        if (inFixedColumn) {
+                            if (dragAxis == 1) {
+                                val base = widget?.homeOffsetXDp ?: 0f
+                                latestOffsetX(entry.key, base + dragOffsetX / density.density)
+                            }
+                            dragOffsetX = 0f; totalXD = 0f; totalYD = 0f; dragAxis = 0; fixedDragKey = null
+                            if (!cancelled && !homeLayout.editingLocked) selectedWidget = entry.key
+                        } else {
                             if (dragAxis == 1) {
                                 val base = widget?.homeOffsetXDp ?: 0f
                                 val deltaDp = dragOffsetX / density.density
@@ -486,12 +505,20 @@ fun HomeScreen(
                     .testTag("home_fixed_content")) {
                     reorder.keys.mapNotNull(entriesByKey::get).forEach { entry ->
                         val widget = drafts[entry.key] ?: entry.widget
+                        val widgetY = widget?.homeOffsetYDp ?: 0f
+                        val dragX = if (fixedDragKey == entry.key) dragOffsetX else 0f
+                        val offsetY = with(density) { widgetY.dp.roundToPx() }
                         Box(Modifier.fillMaxWidth()
-                            .graphicsLayer {
-                                translationX = (widget?.homeOffsetXDp ?: 0f).dp.toPx()
-                                translationY = (widget?.homeOffsetYDp ?: 0f).dp.toPx()
+                            .layout { measurable, constraints ->
+                                val placeable = measurable.measure(constraints)
+                                val height = (placeable.height + offsetY).coerceAtLeast(0)
+                                layout(placeable.width, height) { placeable.placeRelative(0, offsetY) }
                             }
-                            .testTag("home_item:${entry.key}")) {
+                            .graphicsLayer {
+                                translationX = (widget?.homeOffsetXDp ?: 0f).dp.toPx() + dragX
+                            }
+                            .testTag("home_item:${entry.key}")
+                        ) {
                             HomeEntryContent(entry, inFixedColumn = true)
                         }
                     }

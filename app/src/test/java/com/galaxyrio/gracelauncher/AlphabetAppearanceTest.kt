@@ -4,6 +4,8 @@ import com.galaxyrio.gracelauncher.data.AlphabetAppearance
 import com.galaxyrio.gracelauncher.data.IconShape
 import com.galaxyrio.gracelauncher.ui.components.alphabetDriftAt
 import com.galaxyrio.gracelauncher.ui.components.alphabetIndexAt
+import com.galaxyrio.gracelauncher.ui.components.horizontalShiftForLayout
+import com.galaxyrio.gracelauncher.ui.components.shouldPlaceIndicatorOnRight
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -37,6 +39,16 @@ class AlphabetAppearanceTest {
             assertEquals(0f, value.horizontalOffsetDp(bad, 48f), .001f)
             assertEquals(0f, value.horizontalOffsetDp(360f, bad), .001f)
         }
+    }
+
+    @Test fun horizontalShiftForLayoutFlipsDirectionInRtl() {
+        assertEquals(-156, horizontalShiftForLayout(156, true))
+        assertEquals(156, horizontalShiftForLayout(156, false))
+    }
+
+    @Test fun indicatorPlacementAccountsForMaximumWavePull() {
+        assertTrue(shouldPlaceIndicatorOnRight(78f, 46f, 14f, 9f, 69f))
+        assertFalse(shouldPlaceIndicatorOnRight(156f, 46f, 14f, 9f, 69f))
     }
 
     @Test fun pageVisibilityUsesTheLegacyHomePreferenceUntilExplicitlyChanged() {

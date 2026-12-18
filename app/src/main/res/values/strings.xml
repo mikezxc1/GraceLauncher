@@ -762,6 +762,9 @@
     <string name="clock_show_colon">Show colon</string>
     <string name="clock_show_colon_summary">Separate time units with colons</string>
     <string name="clock_reset_value">Reset %1$s to default</string>
+    <string name="merged_home_layer">Home layer (merged mode)</string>
+    <string name="merged_header_height">Home layer height</string>
+    <string name="merged_header_height_auto">Auto</string>
 
     <!-- Search -->
     <string name="settings_search">Search</string>

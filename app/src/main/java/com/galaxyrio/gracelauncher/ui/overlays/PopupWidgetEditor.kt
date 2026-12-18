@@ -128,6 +128,7 @@ internal fun PopupWidgetItem(
      * 用负 padding 不行（Compose 不接受），改用 layout 的 placeWithLayer 向外偏移。
      */
     horizontalBleed: Dp = 0.dp,
+    outerVerticalPadding: Dp = 8.dp,
 ) = WidgetLongPressConfiguration {
     val hosted = rememberHostedWidget(layout)
     val density = LocalDensity.current.density
@@ -143,7 +144,7 @@ internal fun PopupWidgetItem(
     val padding = remember(hosted.info, context) {
         hosted.info?.let { AppWidgetHostView.getDefaultPaddingForWidget(context, it.provider, null) }
     }
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 8.dp),
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = outerVerticalPadding),
         contentAlignment = Alignment.Center) {
         // 2026-11-11：出血量换算成像素，并把它算进可用宽度。
         // 打满后组件宽度 = 列表可用宽度 + 出血×2，正好吃掉外层 contentPadding。

@@ -140,7 +140,7 @@ internal fun ClockStyleSettings(uiState: LauncherUiState, actions: LauncherActio
         value.copy(primaryFaces = ClockElement.entries.associateWith(value::face))
     }
     val dirty = comparableRegions(draft) != comparableRegions(baseline) || draft.colors != baseline.colors ||
-        draft.mergedHeaderHeightDp != baseline.mergedHeaderHeightDp
+        draft.mergedListGapDp != baseline.mergedListGapDp
     fun updateRegions(transform: (ClockRegions) -> ClockRegions) {
         draft = draft.withRegions(transform(draft.resolvedRegions()))
         presetLayout = null
@@ -377,21 +377,18 @@ internal fun ClockStyleSettings(uiState: LauncherUiState, actions: LauncherActio
                                     ClockEditorPage.Presets -> Unit
                                     ClockEditorPage.Style -> {
                                         if (uiState.settings.listAppearance.effectiveAppListMode == AppListMode.Merged) {
-                                            val heightValue = draft.mergedHeaderHeightDp ?: 0
-                                            item("merged_home_layer_heading") {
-                                                SettingsHeading(stringResource(R.string.merged_home_layer))
+                                            item("merged_layout_section_heading") {
+                                                SettingsHeading(stringResource(R.string.merged_layout_section))
                                             }
-                                            clockSetting("merged_header_height") {
+                                            clockSetting("merged_list_gap") {
                                                 ClockSlider(
-                                                    stringResource(R.string.merged_header_height),
-                                                    heightValue, 0, 0..520, 1, 0, 1,
-                                                    "merged_header_height", pageEnabled,
-                                                    valueLabel = if (heightValue == 0) {
-                                                        stringResource(R.string.merged_header_height_auto)
-                                                    } else "$heightValue dp",
+                                                    stringResource(R.string.merged_app_list_gap),
+                                                    draft.mergedListGapDp, 0, 0..400, 1, 0, 1,
+                                                    "merged_list_gap", pageEnabled,
+                                                    valueLabel = "${draft.mergedListGapDp} dp",
                                                 ) { value ->
                                                     draft = draft.copy(
-                                                        mergedHeaderHeightDp = value.takeIf { it > 0 }?.coerceIn(0, 520),
+                                                        mergedListGapDp = value.coerceIn(0, 400),
                                                     )
                                                 }
                                             }

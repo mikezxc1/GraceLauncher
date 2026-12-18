@@ -59,20 +59,20 @@ sealed interface LauncherOverlay {
     data class IconDesigner(val app: LauncherApp, val popupOwner: LauncherApp? = null, val returnTo: Folder? = null, val fromAppList: Boolean = false) : LauncherOverlay
     data class EditPopup(val app: LauncherApp, val fromAppList: Boolean = false) : LauncherOverlay
     data class Folder(val folder: LauncherFolder, val anchor: Rect, val reveal: ShortcutRevealState = ShortcutRevealState(), val fromAppList: Boolean = false) : LauncherOverlay
-    data class FolderSettings(val folderId: String) : LauncherOverlay
+    data class FolderSettings(val folderId: String, val fromAppList: Boolean = false) : LauncherOverlay
     data class Categories(val app: LauncherApp, val fromAppList: Boolean = false) : LauncherOverlay
     data class CategoryApps(val name: String) : LauncherOverlay
     data object Agenda : LauncherOverlay
     data class Homepage(val initialAppKey: String? = null) : LauncherOverlay
     data object Settings : LauncherOverlay
-    data class SettingsDestination(val page: String, val returnToSearch: Boolean = false) : LauncherOverlay
+    data class SettingsDestination(val page: String, val returnToSearch: Boolean = false, val returnToSearchFromAppList: Boolean = false) : LauncherOverlay
     data object HomeWidgetMenu : LauncherOverlay
     data object CustomWidgetMenu : LauncherOverlay
-    data object Search : LauncherOverlay
+    data class Search(val fromAppList: Boolean = false) : LauncherOverlay
 
     companion object {
         /** Every current/future search entry uses the same enable gate. */
-        fun search(enabled: Boolean): LauncherOverlay = if (enabled) Search else SettingsDestination("Search")
+        fun search(enabled: Boolean, fromAppList: Boolean = false): LauncherOverlay = if (enabled) Search(fromAppList) else SettingsDestination("Search")
     }
 }
 
@@ -156,7 +156,8 @@ internal fun LauncherOverlays(
                     else uiState.findItem("folder:$id")
                 }
                 onChange(if ((overlay as? LauncherOverlay.SettingsDestination)?.returnToSearch == true && uiState.settings.search.enabled)
-                    LauncherOverlay.Search else folder?.let { LauncherOverlay.AppDetails(it) })
+                    LauncherOverlay.Search(fromAppList = (overlay as? LauncherOverlay.SettingsDestination)?.returnToSearchFromAppList == true)
+                else folder?.let { LauncherOverlay.AppDetails(it, fromAppList = (overlay as? LauncherOverlay.FolderSettings)?.fromAppList == true) })
             },
             initialPage = when (overlay) {
                 is LauncherOverlay.FolderSettings -> "folders"
@@ -167,7 +168,7 @@ internal fun LauncherOverlays(
         )
         return
     }
-    if (overlay == LauncherOverlay.Search) {
+    if (overlay is LauncherOverlay.Search) {
         if (!uiState.settings.search.enabled) {
             LaunchedEffect(Unit) { onChange(LauncherOverlay.search(false)) }
             return
@@ -175,12 +176,12 @@ internal fun LauncherOverlays(
         AppSearchScreen(
             uiState, actions,
             onLaunch = { onChange(null); onLaunchApp(it) },
-            onDetails = { onChange(LauncherOverlay.AppDetails(it)) },
+            onDetails = { onChange(LauncherOverlay.AppDetails(it, fromAppList = overlay.fromAppList)) },
             onDismiss = { onChange(null) },
             backProgress = searchBackProgress,
             enterAlpha = searchEnterAlpha, queryState = searchQuery,
             transition = searchTransition,
-            onSettings = { onChange(LauncherOverlay.SettingsDestination("Search", returnToSearch = true)) },
+            onSettings = { onChange(LauncherOverlay.SettingsDestination("Search", returnToSearch = true, returnToSearchFromAppList = overlay.fromAppList)) },
         )
         return
     }
@@ -203,7 +204,7 @@ internal fun LauncherOverlays(
         val edit: (() -> Unit)? = if (isRecent) null else ({
             if (isPrivate) actions.requestPrivateSpace(true) { onChange(LauncherOverlay.SettingsDestination("PrivateSpaceEditor")) }
             else if (isWork) onChange(LauncherOverlay.SettingsDestination("WorkProfileEditor"))
-            else onChange(LauncherOverlay.FolderSettings(folder.id))
+            else onChange(LauncherOverlay.FolderSettings(folder.id, fromAppList = overlay.fromAppList))
         })
         FolderPopup(
             showNames = uiState.settings.listAppearance.showNames(favoritesSurface && !overlay.fromAppList, insideFolder = true),
@@ -272,7 +273,7 @@ internal fun LauncherOverlays(
                 LauncherOverlay.CustomWidgetMenu -> HomeWidgetSheet(uiState, actions, onChange, custom = true)
                 is LauncherOverlay.Categories -> CategoryPicker(overlay.app, uiState, actions) { onChange(LauncherOverlay.AppDetails(overlay.app, fromAppList = overlay.fromAppList)) }
                 is LauncherOverlay.CategoryApps -> CategoryAppsSheet(overlay.name, uiState) { onChange(null); onLaunchApp(it) }
-                LauncherOverlay.Settings, LauncherOverlay.Search, is LauncherOverlay.Shortcuts,
+                LauncherOverlay.Settings, is LauncherOverlay.Search, is LauncherOverlay.Shortcuts,
                 is LauncherOverlay.Homepage, is LauncherOverlay.IconDesigner, is LauncherOverlay.EditPopup,
                 is LauncherOverlay.Folder, is LauncherOverlay.FolderSettings, is LauncherOverlay.SettingsDestination -> Unit
             }
@@ -306,7 +307,7 @@ private fun AppDetailsSheet(app: LauncherApp, actions: LauncherActions, onChange
         return
     }
     if (folder?.isAppStack == true) {
-        LaunchedEffect(folder.id) { onChange(LauncherOverlay.FolderSettings(folder.id)) }
+        LaunchedEffect(folder.id) { onChange(LauncherOverlay.FolderSettings(folder.id, fromAppList = fromAppList)) }
         return
     }
     val renameTitle = stringResource(if (folder != null) R.string.rename_folder else R.string.rename_app)
@@ -358,7 +359,7 @@ private fun AppDetailsSheet(app: LauncherApp, actions: LauncherActions, onChange
                 DetailsAction(LauncherSymbol.Edit, renameTitle) { rename = true }
                 DetailsAction(LauncherSymbol.DesignServices, stringResource(R.string.icon_designer_title)) { onChange(LauncherOverlay.IconDesigner(app, popupOwner, returnTo, fromAppList)) }
                 if (!isRecent && !privateRestricted) DetailsAction(LauncherSymbol.Outbound, stringResource(R.string.edit_app_popup, owner.label), "edit_popup") {
-                    onChange(owner.folderId?.let { LauncherOverlay.FolderSettings(it) } ?: LauncherOverlay.EditPopup(owner, fromAppList))
+                    onChange(owner.folderId?.let { LauncherOverlay.FolderSettings(it, fromAppList = fromAppList) } ?: LauncherOverlay.EditPopup(owner, fromAppList))
                 }
                 if (folder == null) {
                     DetailsAction(LauncherSymbol.VisibilityOff, stringResource(R.string.hide_app), "app_details_hide") {

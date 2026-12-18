@@ -47,8 +47,9 @@ class AlphabetAppearanceTest {
     }
 
     @Test fun indicatorPlacementAccountsForMaximumWavePull() {
-        assertTrue(shouldPlaceIndicatorOnRight(78f, 46f, 14f, 9f, 69f))
-        assertFalse(shouldPlaceIndicatorOnRight(156f, 46f, 14f, 9f, 69f))
+        assertTrue(shouldPlaceIndicatorOnRight(78f, 46f, 14f, 9f, 48f, 69f))
+        assertFalse(shouldPlaceIndicatorOnRight(120f, 46f, 14f, 9f, 48f, 69f))
+        assertFalse(shouldPlaceIndicatorOnRight(156f, 46f, 14f, 9f, 48f, 69f))
     }
 
     @Test fun pageVisibilityUsesTheLegacyHomePreferenceUntilExplicitlyChanged() {

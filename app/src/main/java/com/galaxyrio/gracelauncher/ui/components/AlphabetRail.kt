@@ -164,7 +164,7 @@ fun AlphabetRail(
     } ?: Float.POSITIVE_INFINITY
     val maxExtraPull = with(density) { (railSpan.toPx() * 0.35f).coerceAtMost(basePull) }
     val indicatorOnRight = horizontalShiftPx > 0 && shouldPlaceIndicatorOnRight(
-        glyphLeftPx, indicatorSize, indicatorGap, railGlyphHalfWidth, basePull + maxExtraPull)
+        glyphLeftPx, indicatorSize, indicatorGap, railGlyphHalfWidth, railWidth, basePull + maxExtraPull)
     // Wave and drift move only visuals. The pointer surface stays put for those,
     // avoiding coordinate feedback when the rail floats beyond its configured range.
     val drift by animateFloatAsState(
@@ -456,8 +456,15 @@ private fun CenteredIndicatorGlyph(letter: String, color: Color, fontFamily: Fon
 internal fun horizontalShiftForLayout(horizontalShiftPx: Int, rightAligned: Boolean): Int =
     if (rightAligned) -horizontalShiftPx else horizontalShiftPx
 
-internal fun shouldPlaceIndicatorOnRight(glyphLeftPx: Float, indicatorSizePx: Float, indicatorGapPx: Float, railGlyphHalfWidthPx: Float, maxPullPx: Float): Boolean =
-    glyphLeftPx < indicatorSizePx + indicatorGapPx + railGlyphHalfWidthPx + maxPullPx
+internal fun shouldPlaceIndicatorOnRight(
+    glyphLeftPx: Float,
+    indicatorSizePx: Float,
+    indicatorGapPx: Float,
+    railGlyphHalfWidthPx: Float,
+    railWidthPx: Float,
+    maxPullPx: Float,
+): Boolean =
+    glyphLeftPx + railWidthPx / 2f - indicatorSizePx - railGlyphHalfWidthPx - indicatorGapPx - maxPullPx < 0f
 
 internal fun alphabetIndexAt(y: Float, height: Float, count: Int): Int {
     if (count <= 1 || height <= 0f) return 0

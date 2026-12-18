@@ -79,7 +79,7 @@ data class ClockStyle(
     val visibility: ClockVisibility = ClockVisibility(),
     val colors: Map<ClockColorPart, IconColor> = emptyMap(),
     val regions: ClockRegions? = null,
-    val mergedHeaderHeightDp: Int? = null,
+    val mergedListGapDp: Int = 0,
 ) {
     val effectiveVisibility: ClockVisibility get() = if (layout.presetFont != null) ClockVisibility() else visibility
 
@@ -143,7 +143,7 @@ data class ClockStyle(
             colors.forEach { (part, color) -> put(part.name, color.json()) }
         })
         regions?.let { put("regions", it.json()) }
-        put("mergedHeaderHeightDp", mergedHeaderHeightDp ?: JSONObject.NULL)
+        put("mergedListGapDp", mergedListGapDp.coerceIn(0, 400))
         fun encodeFace(face: ClockFaceStyle, layout: ClockLayout) = JSONObject().apply {
             val safe = face.normalized(layout)
             put("fontId", safe.fontId ?: JSONObject.NULL)
@@ -227,8 +227,7 @@ data class ClockStyle(
                 ),
                 colors = decodedColors,
                 regions = ClockRegions.decode(json.optJSONObject("regions")),
-                mergedHeaderHeightDp = json.optInt("mergedHeaderHeightDp", 0)
-                    .takeIf { it > 0 }?.coerceAtMost(520),
+                mergedListGapDp = json.optInt("mergedListGapDp", 0).coerceIn(0, 400),
             )
         }.getOrDefault(ClockStyle(visibility = ClockVisibility(showBattery = legacyShowBattery)))
     }

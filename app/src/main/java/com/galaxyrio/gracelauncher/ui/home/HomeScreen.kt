@@ -28,6 +28,8 @@ import kotlinx.coroutines.isActive
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.overscroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
@@ -42,6 +44,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -455,6 +458,8 @@ fun HomeScreen(
             }
         }
         if (fixedHeader) {
+            val minListHeight = 160.dp
+            val fixedContentMaxHeight = (maxHeight - resolvedTop - fixedHeaderHeight - minListHeight).coerceAtLeast(0.dp)
             Column(Modifier.fillMaxSize().padding(top = resolvedTop)) {
                 if (showFixedHeader) {
                     Box(Modifier.fillMaxWidth().testTag("home_fixed_clock")) {
@@ -467,11 +472,19 @@ fun HomeScreen(
                     }
                 }
                 Column(Modifier.fillMaxWidth()
+                    .heightIn(max = fixedContentMaxHeight)
+                    .verticalScroll(rememberScrollState())
                     .padding(start = uiState.settings.listAppearance.startPadding,
                         end = uiState.settings.listAppearance.endPadding)
                     .testTag("home_fixed_content")) {
                     reorder.keys.mapNotNull(entriesByKey::get).forEach { entry ->
-                        Box(Modifier.fillMaxWidth().testTag("home_item:${entry.key}")) {
+                        val widget = drafts[entry.key] ?: entry.widget
+                        Box(Modifier.fillMaxWidth()
+                            .graphicsLayer {
+                                translationX = (widget?.homeOffsetXDp ?: 0f).dp.toPx()
+                                translationY = (widget?.homeOffsetYDp ?: 0f).dp.toPx()
+                            }
+                            .testTag("home_item:${entry.key}")) {
                             HomeEntryContent(entry, inFixedColumn = true)
                         }
                     }

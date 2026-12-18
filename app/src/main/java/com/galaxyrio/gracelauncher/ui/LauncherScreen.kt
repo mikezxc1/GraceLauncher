@@ -1064,7 +1064,7 @@ internal fun LauncherScreen(
     val endFolderDrag: (Boolean) -> Unit = { commit ->
         val privateAnchor = privateSwipeAnchor
         privateSwipeAnchor = null
-        if (privateAnchor != null) { if (commit) openPrivateSpace(privateAnchor, fromAppList = privateSwipeFromAppList) }
+        if (privateAnchor != null) { if (commit) openPrivateSpace(privateAnchor, privateSwipeFromAppList) }
         else (overlay as? LauncherOverlay.Folder)?.reveal?.let { it.expanded = commit; it.dragging = false }
     }
     val mergedAppListContent: (LazyListScope.() -> Unit)? = if (merged) {

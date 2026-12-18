@@ -44,6 +44,10 @@ class ClockRouteTest {
                 compose.onAllNodesWithTag("app_list_mode_prompt_separate").fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithTag("app_list_mode_prompt_separate").performClick()
+            compose.waitUntil(5_000) {
+                viewModel.uiState.value.settings.listAppearance.appListMode != AppListMode.Unset
+            }
+            compose.waitForIdle()
         }
     }
 

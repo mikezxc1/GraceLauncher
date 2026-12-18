@@ -947,6 +947,9 @@ internal fun LauncherScreen(
     val openAppPopup: (LauncherApp, Rect) -> Unit = { app, bounds ->
         if (popupSettings.enabled) overlay = LauncherOverlay.Shortcuts(app, bounds)
     }
+    val openAppListPopup: (LauncherApp, Rect) -> Unit = { app, bounds ->
+        if (popupSettings.enabled) overlay = LauncherOverlay.Shortcuts(app, bounds, fromAppList = true)
+    }
     val openFirstItem: (LauncherApp, Rect) -> Unit = openFirst@{ owner, bounds ->
         if (firstItemJob?.isActive == true || overlay != null || !popupSettings.swipeLeftToOpenFirst ||
             (owner.folderId == null && !popupSettings.enabled)) return@openFirst
@@ -1079,7 +1082,7 @@ internal fun LauncherScreen(
                 letterFade = mergedLetterFade,
                 onLaunchApp = onLaunchApp,
                 onAppDetails = { overlay = LauncherOverlay.AppDetails(it, fromAppList = true) },
-                onAppShortcuts = openAppPopup,
+                onAppShortcuts = openAppListPopup,
                 rowGestures = rowGestures,
                 highlightedAppKey = highlightedAppKey,
                 onOpenFolder = openAppListFolder,
@@ -1090,7 +1093,7 @@ internal fun LauncherScreen(
                 folderApps = (uiState.folders + listOfNotNull(workFolder, privateFolder, recentFolder)).associate { it.id to uiState.folderItem(it) },
                 appStackContent = { stack -> AppStack(stack, uiState,
                     onLaunch = { app, bounds -> actions.launchAppAt?.invoke(app, bounds) ?: onLaunchApp(app) },
-                    onOpenPopup = { app, bounds -> openAppPopup(app, bounds) },
+                    onOpenPopup = { app, bounds -> openAppListPopup(app, bounds) },
                     onDetails = { overlay = LauncherOverlay.AppDetails(it, fromAppList = true) }, onEdit = { editFolder(stack) },
                     modifier = Modifier.padding(horizontal = (8f - com.galaxyrio.gracelauncher.data.AppStackInset).dp, vertical = 4.dp)) },
                 privateAppsPublic = uiState.settings.privateSpace.exposesApps,
@@ -1341,7 +1344,7 @@ internal fun LauncherScreen(
             notificationsFor = { uiState.notificationPreviewsFor(it) },
             appStackContent = { stack -> AppStack(stack, uiState,
                 onLaunch = { app, bounds -> actions.launchAppAt?.invoke(app, bounds) ?: onLaunchApp(app) },
-                onOpenPopup = { app, bounds -> openAppPopup(app, bounds) },
+                onOpenPopup = { app, bounds -> openAppListPopup(app, bounds) },
                 onDetails = { overlay = LauncherOverlay.AppDetails(it, fromAppList = true) }, onEdit = { editFolder(stack) },
                 modifier = Modifier.padding(horizontal = (8f - com.galaxyrio.gracelauncher.data.AppStackInset).dp, vertical = 4.dp)) },
             listState = drawerState,
@@ -1349,7 +1352,7 @@ internal fun LauncherScreen(
             topSpace = drawerTop,
             onLaunchApp = onLaunchApp,
             onAppDetails = { overlay = LauncherOverlay.AppDetails(it, fromAppList = true) },
-            onAppShortcuts = openAppPopup,
+            onAppShortcuts = openAppListPopup,
             rowGestures = rowGestures,
             highlightedAppKey = highlightedAppKey,
             onOpenFolder = openAppListFolder,

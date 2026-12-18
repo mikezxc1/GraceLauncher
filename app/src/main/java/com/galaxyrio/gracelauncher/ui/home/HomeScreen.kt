@@ -373,7 +373,7 @@ fun HomeScreen(
             }
         }
         val listTopPadding = if (fixedHeader) {
-            maxOf(if (showFixedHeader) resolvedTop + fixedHeaderHeight else minimumTop, toolbarHeight)
+            maxOf(if (showFixedHeader) resolvedTop + fixedHeaderHeight else resolvedTop, toolbarHeight)
         } else toolbarHeight
         LazyColumn(
             state = listState,

@@ -54,7 +54,7 @@ import com.galaxyrio.gracelauncher.ui.components.GraceButtonTransition
 import java.util.UUID
 
 sealed interface LauncherOverlay {
-    data class Shortcuts(val app: LauncherApp, val anchor: Rect, val reveal: ShortcutRevealState = ShortcutRevealState()) : LauncherOverlay
+    data class Shortcuts(val app: LauncherApp, val anchor: Rect, val reveal: ShortcutRevealState = ShortcutRevealState(), val fromAppList: Boolean = false) : LauncherOverlay
     data class AppDetails(val app: LauncherApp, val popupOwner: LauncherApp? = null, val returnTo: Folder? = null, val fromAppList: Boolean = false) : LauncherOverlay
     data class IconDesigner(val app: LauncherApp, val popupOwner: LauncherApp? = null, val returnTo: Folder? = null, val fromAppList: Boolean = false) : LauncherOverlay
     data class EditPopup(val app: LauncherApp, val fromAppList: Boolean = false) : LauncherOverlay
@@ -102,11 +102,13 @@ internal fun LauncherOverlays(
     favoritesSurface: Boolean = true,
 ) {
     if (overlay == null) return
+    val popupFromAppList = (overlay as? LauncherOverlay.Folder)?.fromAppList == true ||
+        (overlay as? LauncherOverlay.Shortcuts)?.fromAppList == true
     val launchPopupItem: (LauncherApp, Rect) -> Unit = { item, bounds ->
         if (item.folderId != null) {
             // Built-in protected profiles cannot be members of an app/folder pop-up.
             uiState.folders.firstOrNull { it.id == item.folderId }?.let {
-                onChange(LauncherOverlay.Folder(it, bounds))
+                onChange(LauncherOverlay.Folder(it, bounds, fromAppList = popupFromAppList))
             }
         } else {
             onChange(null)
@@ -207,7 +209,7 @@ internal fun LauncherOverlays(
             showNames = uiState.settings.listAppearance.showNames(favoritesSurface && !overlay.fromAppList, insideFolder = true),
             folder = folder, apps = members, anchor = overlay.anchor, reveal = overlay.reveal,
             uiState = uiState, actions = actions,
-            onOpenAppPopup = { app, bounds -> onChange(LauncherOverlay.Shortcuts(app, bounds)) },
+            onOpenAppPopup = { app, bounds -> onChange(LauncherOverlay.Shortcuts(app, bounds, fromAppList = overlay.fromAppList)) },
             onDetails = { member ->
                 if ((isPrivate || isWork) && member.folderId == folder.id) edit?.invoke()
                 else onChange(LauncherOverlay.AppDetails(member,
@@ -227,9 +229,9 @@ internal fun LauncherOverlays(
             reveal = overlay.reveal,
             notifications = uiState.ownNotificationsFor(overlay.app, expanded = true),
             uiState = uiState,
-            onOpenAppPopup = { app, bounds -> onChange(LauncherOverlay.Shortcuts(app, bounds)) },
-            onEdit = { onChange(LauncherOverlay.EditPopup(overlay.app)) },
-            onDetails = { onChange(LauncherOverlay.AppDetails(it, overlay.app)) },
+            onOpenAppPopup = { app, bounds -> onChange(LauncherOverlay.Shortcuts(app, bounds, fromAppList = overlay.fromAppList)) },
+            onEdit = { onChange(LauncherOverlay.EditPopup(overlay.app, fromAppList = overlay.fromAppList)) },
+            onDetails = { onChange(LauncherOverlay.AppDetails(it, overlay.app, fromAppList = overlay.fromAppList)) },
             onLaunchItem = launchPopupItem,
             onLaunchApp = { onChange(null); onLaunchApp(overlay.app) }, onDismiss = { onChange(null) },
         )

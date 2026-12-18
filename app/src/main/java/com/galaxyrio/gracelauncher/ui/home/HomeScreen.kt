@@ -93,6 +93,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.galaxyrio.gracelauncher.R
 import com.galaxyrio.gracelauncher.data.LauncherApp
+import com.galaxyrio.gracelauncher.data.PopupItem
 import com.galaxyrio.gracelauncher.data.CategoryIcon
 import com.galaxyrio.gracelauncher.data.LauncherFolder
 import com.galaxyrio.gracelauncher.data.ScheduleEvent
@@ -207,7 +208,7 @@ fun HomeScreen(
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
     }
-    val homeItemCount = reorder.keys.count { it in entriesByKey } +
+    val homeItemCount = if (fixedHeader) 0 else reorder.keys.count { it in entriesByKey } +
         if (mergedAppListContent != null && appListCount > 0) 1 else 0
     val reportHomeItemCount by rememberUpdatedState(onHomeItemCountChanged)
     LaunchedEffect(fixedHeader, homeItemCount) {
@@ -353,16 +354,143 @@ fun HomeScreen(
                 interactive = inputEnabled, onLongClick = {}, onWeatherClick = onWeatherClick,
                 clockActive = inputEnabled)
         }
-        if (showFixedHeader) {
-            Box(Modifier.fillMaxWidth().padding(top = resolvedTop).testTag("home_fixed_clock")) {
-                Box(Modifier.fillMaxWidth()
-                    .padding(start = uiState.settings.listAppearance.startPadding,
-                        end = uiState.settings.listAppearance.endPadding)
-                    .onSizeChanged { fixedHeaderHeight = with(density) { it.height.toDp() } }) {
-                    HomeClockContent(Modifier.fillMaxWidth())
+        @Composable
+        fun HomeEntryContent(entry: PopupItem, inFixedColumn: Boolean) {
+            val grace = GraceWidget.fromKey(entry.key)
+            val widget = drafts[entry.key] ?: entry.widget
+            val app = uiState.findItem(entry.key)
+            when {
+                grace == GraceWidget.Baseline -> Spacer(Modifier.fillMaxWidth().height(2.dp)
+                    .testTag("home_baseline").onGloballyPositioned {
+                        if (baselineOffset == null && baselinePinned && !listState.isScrollInProgress && inputEnabled) {
+                            val measured = ((it.positionInWindow().y - windowOffset.y) / density.density - resolvedTop.value).coerceIn(0f, 1600f)
+                            capturedBaseline = measured
+                            actions.updateSettings { current ->
+                                if (current.homeLayout.baselineOffsetDp != null) current else
+                                    current.copy(homeLayout = current.homeLayout.copy(baselineOffsetDp = measured))
+                            }
+                        }
+                    })
+                grace == GraceWidget.ClockCalendar -> HomeClockContent()
+                grace == GraceWidget.Media -> Box(Modifier.fillMaxWidth().animateContentSize(
+                    animationSpec = spring(dampingRatio = 1f, stiffness = 400f),
+                )) {
+                    if (media != null) HomeMediaPlayer(media, onMediaCommand,
+                        style = uiState.settings.mediaStyle,
+                        iconDesign = uiState.settings.iconDesign?.design ?: IconDesign(),
+                        albumContainerColor = rememberMediaAlbumContainerColor(media.artworkSeedColor, uiState.settings),
+                        keepWhilePlaying = uiState.settings.mediaKeepWhilePlaying,
+                        dismissResistance = uiState.settings.dismissResistance,
+                        dismissThresholdDp = uiState.settings.dismissThresholdDp,
+                        onDismiss = { id, revision ->
+                            if (id == IdleMediaSessionId) { idleMediaDismissed = true; true }
+                            else onDismissMedia(id, revision).also { if (it) idleMediaDismissed = true }
+                        })
+                }
+                widget != null -> PopupWidgetItem(widget, selected = selectedWidget == entry.key,
+                    enabled = inputEnabled, editable = !homeLayout.editingLocked, haptics = uiState.settings.allowHapticFeedback,
+                    horizontalInset = 0.dp,
+                    horizontalBleed = 24.dp,
+                    maxHeight = 1600,
+                    onChange = { layout, save -> updateWidget(entry.key, layout, save) },
+                    onResizing = { resizing = it },
+                    onDragStart = {
+                        dragOffsetX = 0f; dragged = false
+                        if (inFixedColumn) {
+                            totalXD = 0f; totalYD = 0f; dragAxis = 0
+                            selectedWidget = entry.key
+                        } else reorder.start(entry.key)
+                    },
+                    onDrag = { dx, dy ->
+                        if (!inFixedColumn) {
+                            if (dx != 0f || dy != 0f) dragged = true
+                            totalXD += dx; totalYD += dy
+                            if (dragAxis == 0 && kotlin.math.abs(totalXD) > kotlin.math.abs(totalYD) * 1.5f && kotlin.math.abs(totalXD) > 12f) {
+                                dragAxis = 1
+                            }
+                            if (dragAxis == 1) {
+                                dragOffsetX = (dragOffsetX + dx).coerceIn(-160f, 160f)
+                            } else {
+                                reorder.drag(dy)
+                            }
+                        }
+                    },
+                    onDragEnd = { cancelled ->
+                        if (!inFixedColumn) {
+                            if (dragAxis == 1) {
+                                val base = widget?.homeOffsetXDp ?: 0f
+                                val deltaDp = dragOffsetX / density.density
+                                latestOffsetX(entry.key, base + deltaDp)
+                            }
+                            dragOffsetX = 0f; totalXD = 0f; totalYD = 0f; dragAxis = 0
+                            reorder.finish(cancelled)
+                            if (!cancelled && !homeLayout.editingLocked) selectedWidget = entry.key
+                        }
+                    })
+                app != null -> {
+                    val categoryIcon = categoryIcons[homeContent.owners[entry.key]] ?: CategoryIcon.None
+                    val folder = app.folderId?.let(favoriteFolders::get)
+                    if (folder?.isAppStack == true) AppStack(folder, uiState,
+                        onLaunch = { item, bounds -> rowGestures.onLaunchAt?.invoke(item, bounds) ?: onLaunchApp(item) },
+                        onOpenPopup = { item, bounds -> onAppShortcuts(item, bounds) },
+                        onDetails = onAppDetails, onEdit = { onEditFolder(folder) },
+                        modifier = Modifier.padding(horizontal = LauncherLayout.ContentInset - AppStackInset.dp, vertical = 4.dp))
+                    else if (folder != null) FolderRow(folder, app = app,
+                        highlighted = highlightedAppKey == folder.key,
+                        notifications = uiState.notificationPreviewsFor(app),
+                        onOpen = { onOpenFolder(folder, it) }, onLongClick = { onEditFolder(folder) },
+                        onDrag = { bounds, expanded -> onFolderDrag(folder, bounds, expanded) },
+                        onDragEnd = onFolderDragEnd,
+                        onSwipeLeft = rowGestures.onOpenFirst?.let { open -> { bounds -> open(app, bounds) } },
+                        showLabel = uiState.settings.listAppearance.showNames(favorites = true),
+                        categoryIcon = categoryIcon)
+                    else LauncherAppRow(app, onClick = { onLaunchApp(app) }, onLongClick = { onAppDetails(app) },
+                        usageText = favoriteUsageLabel(app, uiState),
+                        onSwipeRight = { onAppShortcuts(app, it) }, gestures = rowGestures,
+                        highlighted = highlightedAppKey == app.key,
+                        notifications = uiState.notificationPreviewsFor(app),
+                        showLabel = uiState.settings.listAppearance.showNames(favorites = true),
+                        categoryIcon = categoryIcon)
                 }
             }
         }
+        if (fixedHeader) {
+            Column(Modifier.fillMaxSize().padding(top = resolvedTop)) {
+                if (showFixedHeader) {
+                    Box(Modifier.fillMaxWidth().testTag("home_fixed_clock")) {
+                        Box(Modifier.fillMaxWidth()
+                            .padding(start = uiState.settings.listAppearance.startPadding,
+                                end = uiState.settings.listAppearance.endPadding)
+                            .onSizeChanged { fixedHeaderHeight = with(density) { it.height.toDp() } }) {
+                            HomeClockContent(Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+                Column(Modifier.fillMaxWidth()
+                    .padding(start = uiState.settings.listAppearance.startPadding,
+                        end = uiState.settings.listAppearance.endPadding)
+                    .testTag("home_fixed_content")) {
+                    reorder.keys.mapNotNull(entriesByKey::get).forEach { entry ->
+                        Box(Modifier.fillMaxWidth().testTag("home_item:${entry.key}")) {
+                            HomeEntryContent(entry, inFixedColumn = true)
+                        }
+                    }
+                }
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxWidth().weight(1f)
+                        .overscroll(overscroll).nestedScroll(scrollConnection).testTag("app_list_scroll"),
+                    contentPadding = PaddingValues(start = uiState.settings.listAppearance.startPadding,
+                        end = uiState.settings.listAppearance.endPadding,
+                        bottom = 24.dp + bottomInset),
+                    userScrollEnabled = !editingLayout && reorder.draggingKey == null && !resizing &&
+                        !(fixedHeader && selectedLetter != null),
+                    overscrollEffect = null,
+                ) {
+                    mergedAppListContent?.invoke(this)
+                }
+            }
+        } else {
         // When an off-screen prefix has not been measured yet, align by the
         // marker's key. Measured prefixes use ordinary padding and scroll bounds.
         LaunchedEffect(reorder.keys, aboveHeights, baselineTop, baselineOffset, toolbarHeight, baselinePinned, reorder.draggingKey) {
@@ -489,126 +617,10 @@ fun HomeScreen(
                             }
                         }
                     }) {
-                    when {
-                        grace == GraceWidget.Baseline -> Spacer(Modifier.fillMaxWidth().height(2.dp)
-                            .testTag("home_baseline").onGloballyPositioned {
-                                if (baselineOffset == null && baselinePinned && !listState.isScrollInProgress && inputEnabled) {
-                                    val measured = ((it.positionInWindow().y - windowOffset.y) / density.density - resolvedTop.value).coerceIn(0f, 1600f)
-                                    capturedBaseline = measured
-                                    actions.updateSettings { current ->
-                                        if (current.homeLayout.baselineOffsetDp != null) current else
-                                            current.copy(homeLayout = current.homeLayout.copy(baselineOffsetDp = measured))
-                                    }
-                                }
-                            })
-                        grace == GraceWidget.ClockCalendar -> HomeClockContent()
-                        // Keep the slot while empty so its height springs to zero instead of
-                        // disappearing in one measure pass. Following rows flow into the gap.
-                        grace == GraceWidget.Media -> Box(Modifier.fillMaxWidth().animateContentSize(
-                            animationSpec = spring(dampingRatio = 1f, stiffness = 400f),
-                        )) {
-                            if (media != null) HomeMediaPlayer(media, onMediaCommand,
-                                style = uiState.settings.mediaStyle,
-                                iconDesign = uiState.settings.iconDesign?.design ?: IconDesign(),
-                                albumContainerColor = rememberMediaAlbumContainerColor(media.artworkSeedColor, uiState.settings),
-                                keepWhilePlaying = uiState.settings.mediaKeepWhilePlaying,
-                                dismissResistance = uiState.settings.dismissResistance,
-                                dismissThresholdDp = uiState.settings.dismissThresholdDp,
-                                onDismiss = { id, revision ->
-                                    if (id == IdleMediaSessionId) { idleMediaDismissed = true; true }
-                                    else onDismissMedia(id, revision).also { if (it) idleMediaDismissed = true }
-                                })
-                        }
-                        widget != null -> PopupWidgetItem(widget, selected = selectedWidget == entry.key,
-                            enabled = inputEnabled, editable = !homeLayout.editingLocked, haptics = uiState.settings.allowHapticFeedback,
-                            // 2026-11-11 改：桌面上的组件向外出血 24dp，吃掉列表内边距的一部分。
-                            //
-                            // 桌面 LazyColumn 的左右内边距合计 92dp
-                            // （startPadding = sidePadding-8 = 36dp，endPadding = sidePadding+12 = 56dp），
-                            // 360dp 宽的屏上组件只剩 268dp。出血 24dp 后可用宽度变 316dp，
-                            // 占屏从 74.4% 提升到 87.8%，两侧各留 22dp 视觉呼吸。
-                            // 注意：出血是从「内容区」往外扩，不会盖住状态栏或导航栏。
-                            horizontalInset = 0.dp,
-                            horizontalBleed = 24.dp,
-                            maxHeight = 1600,
-                            onChange = { layout, save -> updateWidget(entry.key, layout, save) },
-                            onResizing = { resizing = it }, onDragStart = { dragOffsetX = 0f; dragged = false; reorder.start(entry.key) },
-                            // 2026-11-11 新增：桌面组件二维拖拽的真正入口。
-                            //
-                            // 上一版失败的原因：PopupWidgetItem 的 onDrag 签名只有 (Float)，
-                            // 这里写 { _, y -> drag(y) } 把底层给出的 dx 直接丢掉了。
-                            // 结果「横向优先」的判定永远拿不到横向位移，左右永远卡死。
-                            //
-                            // 现在的判定：
-                            //   横向累计 |totalX| > 纵向 |totalY| × 1.5 且 > 12dp → 锁定横向模式
-                            //   锁定后只改 dragOffsetX，不再向列表重排提交 dy
-                            //   未锁定前 dy 照常走重排，保证上下换行手感不变
-                            onDrag = { dx, dy ->
-                                if (dx != 0f || dy != 0f) dragged = true
-                                totalXD += dx; totalYD += dy
-                                // 双阈值：方向占比 + 绝对距离，避免手指微抖就切换模式
-                                if (dragAxis == 0 && kotlin.math.abs(totalXD) > kotlin.math.abs(totalYD) * 1.5f && kotlin.math.abs(totalXD) > 12f) {
-                                    dragAxis = 1
-                                }
-                                if (dragAxis == 1) {
-                                    dragOffsetX = (dragOffsetX + dx).coerceIn(-160f, 160f)
-                                } else {
-                                    reorder.drag(dy)
-                                }
-                            },
-                            onDragEnd = { cancelled ->
-                                // 2026-11-11 修正：松手跳位的根因就在这里。
-                                //
-                                // dragOffsetX 全程是**像素**（来自 localToRoot 差值），
-                                // 而 homeOffsetXDp 是**dp**。上一版直接写 base + dragOffsetX，
-                                // 等于把像素当 dp 存，480dpi 屏（density=3）写入值放大 3 倍，
-                                // 所以「拖到位置、松手、自己跳到别处」。
-                                //
-                                // 正确做法：写回前除以 density 换成 dp。
-                                // base 本来就是 dp，不需要动。
-                                if (dragAxis == 1) {
-                                    val base = widget?.homeOffsetXDp ?: 0f
-                                    val deltaDp = dragOffsetX / density.density
-                                    latestOffsetX(entry.key, base + deltaDp)
-                                }
-                                dragOffsetX = 0f; totalXD = 0f; totalYD = 0f; dragAxis = 0
-                                reorder.finish(cancelled)
-                                if (!cancelled && !homeLayout.editingLocked) selectedWidget = entry.key
-                            })
-                        app != null -> {
-                            val categoryIcon = categoryIcons[homeContent.owners[entry.key]] ?: CategoryIcon.None
-                            val folder = app.folderId?.let(favoriteFolders::get)
-                            if (folder?.isAppStack == true) AppStack(folder, uiState,
-                                onLaunch = { item, bounds -> rowGestures.onLaunchAt?.invoke(item, bounds) ?: onLaunchApp(item) },
-                                onOpenPopup = { item, bounds -> onAppShortcuts(item, bounds) },
-                                onDetails = onAppDetails, onEdit = { onEditFolder(folder) },
-                                modifier = Modifier.padding(horizontal = LauncherLayout.ContentInset - AppStackInset.dp, vertical = 4.dp))
-                            else if (folder != null) FolderRow(folder, app = app,
-                                highlighted = highlightedAppKey == folder.key,
-                                notifications = uiState.notificationPreviewsFor(app),
-                                onOpen = { onOpenFolder(folder, it) }, onLongClick = { onEditFolder(folder) },
-                                onDrag = { bounds, expanded -> onFolderDrag(folder, bounds, expanded) },
-                                onDragEnd = onFolderDragEnd,
-                                onSwipeLeft = rowGestures.onOpenFirst?.let { open -> { bounds -> open(app, bounds) } },
-                                showLabel = uiState.settings.listAppearance.showNames(favorites = true),
-                                categoryIcon = categoryIcon)
-                            else LauncherAppRow(app, onClick = { onLaunchApp(app) }, onLongClick = { onAppDetails(app) },
-                                usageText = favoriteUsageLabel(app, uiState),
-                                onSwipeRight = { onAppShortcuts(app, it) }, gestures = rowGestures,
-                                highlighted = highlightedAppKey == app.key,
-                                notifications = uiState.notificationPreviewsFor(app),
-                                showLabel = uiState.settings.listAppearance.showNames(favorites = true),
-                                categoryIcon = categoryIcon)
-                        }
-                    }
+                    HomeEntryContent(entry, inFixedColumn = false)
                 }
             }
-            if (mergedAppListContent != null) {
-                if (appListCount > 0) item(key = "home_app_list_gap", contentType = "gap") {
-                    Spacer(Modifier.fillMaxWidth().height(14.dp).testTag("home_app_list_gap"))
-                }
-                mergedAppListContent.invoke(this)
-            }
+        }
         }
         if (selectedLayout != null) Surface(Modifier.fillMaxWidth()
             .padding(horizontal = 16.dp).offset(y = minimumTop).zIndex(4f),

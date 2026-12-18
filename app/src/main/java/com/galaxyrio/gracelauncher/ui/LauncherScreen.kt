@@ -950,9 +950,9 @@ internal fun LauncherScreen(
     val openAppListPopup: (LauncherApp, Rect) -> Unit = { app, bounds ->
         if (popupSettings.enabled) overlay = LauncherOverlay.Shortcuts(app, bounds, fromAppList = true)
     }
-    val openFirstItem: (LauncherApp, Rect) -> Unit = openFirst@{ owner, bounds ->
+    fun openFirstFrom(owner: LauncherApp, bounds: Rect, fromAppList: Boolean) {
         if (firstItemJob?.isActive == true || overlay != null || !popupSettings.swipeLeftToOpenFirst ||
-            (owner.folderId == null && !popupSettings.enabled)) return@openFirst
+            (owner.folderId == null && !popupSettings.enabled)) return
         val fromDrawer = drawerOpen
         firstItemJob = firstItemScope.launch {
             val custom = latestUiState.popups[owner.key]
@@ -971,9 +971,21 @@ internal fun LauncherScreen(
             val target = state.firstPopupApp(owner, defaults)
             if (target == null) Toast.makeText(context, R.string.popup_item_unavailable, Toast.LENGTH_SHORT).show()
             else if (target.folderId != null) state.folders.firstOrNull { it.id == target.folderId }?.let {
-                overlay = LauncherOverlay.Folder(it, bounds)
+                overlay = LauncherOverlay.Folder(it, bounds, fromAppList = fromAppList)
             }
             else latestActions.launchAppAt?.invoke(target, bounds) ?: onLaunchApp(target)
+        }
+    }
+    val openFirstItem: (LauncherApp, Rect) -> Unit = { owner, bounds -> openFirstFrom(owner, bounds, false) }
+    val openFirstItemFromAppList: (LauncherApp, Rect) -> Unit = { owner, bounds -> openFirstFrom(owner, bounds, true) }
+    fun openOrUpdateShortcut(app: LauncherApp, bounds: Rect, expanded: Boolean, fromAppList: Boolean) {
+        if (popupSettings.enabled) {
+            val current = overlay as? LauncherOverlay.Shortcuts
+            if (current?.app?.key == app.key) {
+                current.reveal.expanded = expanded
+            } else {
+                overlay = LauncherOverlay.Shortcuts(app, bounds, ShortcutRevealState(expanded, dragging = true), fromAppList = fromAppList)
+            }
         }
     }
     val rowGestures = AppRowGestures(
@@ -981,16 +993,20 @@ internal fun LauncherScreen(
         onLaunchAt = actions.launchAppAt,
         popupsEnabled = popupSettings.enabled,
         onOpenFirst = openFirstItem.takeIf { popupSettings.swipeLeftToOpenFirst },
-        onDrag = { app, bounds, expanded ->
-            if (popupSettings.enabled) {
-                val current = overlay as? LauncherOverlay.Shortcuts
-                if (current?.app?.key == app.key) {
-                    current.reveal.expanded = expanded
-                } else {
-                    overlay = LauncherOverlay.Shortcuts(app, bounds, ShortcutRevealState(expanded, dragging = true))
-                }
+        onDrag = { app, bounds, expanded -> openOrUpdateShortcut(app, bounds, expanded, false) },
+        onDragEnd = { commit ->
+            (overlay as? LauncherOverlay.Shortcuts)?.reveal?.let {
+                it.expanded = commit
+                it.dragging = false
             }
         },
+    )
+    val appListRowGestures = AppRowGestures(
+        onPrepare = actions.prepareShortcuts,
+        onLaunchAt = actions.launchAppAt,
+        popupsEnabled = popupSettings.enabled,
+        onOpenFirst = openFirstItemFromAppList.takeIf { popupSettings.swipeLeftToOpenFirst },
+        onDrag = { app, bounds, expanded -> openOrUpdateShortcut(app, bounds, expanded, true) },
         onDragEnd = { commit ->
             (overlay as? LauncherOverlay.Shortcuts)?.reveal?.let {
                 it.expanded = commit
@@ -1039,13 +1055,16 @@ internal fun LauncherScreen(
     }
     val openFolder: (LauncherFolder, Rect) -> Unit = { folder, bounds -> openFolderFrom(folder, bounds, fromAppList = false) }
     val openAppListFolder: (LauncherFolder, Rect) -> Unit = { folder, bounds -> openFolderFrom(folder, bounds, fromAppList = true) }
-    val editFolder: (LauncherFolder) -> Unit = {
-        when (it.id) {
+    fun editFolderFrom(folder: LauncherFolder, fromAppList: Boolean) {
+        when (folder.id) {
             PrivateSpaceFolderId -> editPrivateSpace()
             WorkProfileFolderId -> overlay = LauncherOverlay.SettingsDestination("WorkProfileEditor")
-            else -> overlay = if (it.isAppStack) LauncherOverlay.FolderSettings(it.id) else LauncherOverlay.AppDetails(uiState.folderItem(it))
+            else -> overlay = if (folder.isAppStack) LauncherOverlay.FolderSettings(folder.id) else
+                LauncherOverlay.AppDetails(uiState.folderItem(folder), fromAppList = fromAppList)
         }
     }
+    val editFolder: (LauncherFolder) -> Unit = { editFolderFrom(it, false) }
+    val editAppListFolder: (LauncherFolder) -> Unit = { editFolderFrom(it, true) }
     fun dragFolderFrom(folder: LauncherFolder, bounds: Rect, expanded: Boolean, fromAppList: Boolean) {
         val listSurfaceOpen = drawerOpen || (merged && fromAppList)
         val canRevealPrivateFolder = (!listSurfaceOpen || uiState.settings.privateSpace.display == PrivateSpaceDisplay.Folder) &&
@@ -1083,10 +1102,10 @@ internal fun LauncherScreen(
                 onLaunchApp = onLaunchApp,
                 onAppDetails = { overlay = LauncherOverlay.AppDetails(it, fromAppList = true) },
                 onAppShortcuts = openAppListPopup,
-                rowGestures = rowGestures,
+                rowGestures = appListRowGestures,
                 highlightedAppKey = highlightedAppKey,
                 onOpenFolder = openAppListFolder,
-                onEditFolder = editFolder,
+                onEditFolder = editAppListFolder,
                 onFolderDrag = dragAppListFolder,
                 onFolderDragEnd = endFolderDrag,
                 notificationsFor = { uiState.notificationPreviewsFor(it) },
@@ -1094,7 +1113,7 @@ internal fun LauncherScreen(
                 appStackContent = { stack -> AppStack(stack, uiState,
                     onLaunch = { app, bounds -> actions.launchAppAt?.invoke(app, bounds) ?: onLaunchApp(app) },
                     onOpenPopup = { app, bounds -> openAppListPopup(app, bounds) },
-                    onDetails = { overlay = LauncherOverlay.AppDetails(it, fromAppList = true) }, onEdit = { editFolder(stack) },
+                    onDetails = { overlay = LauncherOverlay.AppDetails(it, fromAppList = true) }, onEdit = { editAppListFolder(stack) },
                     modifier = Modifier.padding(horizontal = (8f - com.galaxyrio.gracelauncher.data.AppStackInset).dp, vertical = 4.dp)) },
                 privateAppsPublic = uiState.settings.privateSpace.exposesApps,
                 privateLoading = uiState.privateAppsLoading,
@@ -1345,7 +1364,7 @@ internal fun LauncherScreen(
             appStackContent = { stack -> AppStack(stack, uiState,
                 onLaunch = { app, bounds -> actions.launchAppAt?.invoke(app, bounds) ?: onLaunchApp(app) },
                 onOpenPopup = { app, bounds -> openAppListPopup(app, bounds) },
-                onDetails = { overlay = LauncherOverlay.AppDetails(it, fromAppList = true) }, onEdit = { editFolder(stack) },
+                onDetails = { overlay = LauncherOverlay.AppDetails(it, fromAppList = true) }, onEdit = { editAppListFolder(stack) },
                 modifier = Modifier.padding(horizontal = (8f - com.galaxyrio.gracelauncher.data.AppStackInset).dp, vertical = 4.dp)) },
             listState = drawerState,
             selectedLetter = selectedLetter,
@@ -1353,10 +1372,10 @@ internal fun LauncherScreen(
             onLaunchApp = onLaunchApp,
             onAppDetails = { overlay = LauncherOverlay.AppDetails(it, fromAppList = true) },
             onAppShortcuts = openAppListPopup,
-            rowGestures = rowGestures,
+            rowGestures = appListRowGestures,
             highlightedAppKey = highlightedAppKey,
             onOpenFolder = openAppListFolder,
-            onEditFolder = editFolder,
+            onEditFolder = editAppListFolder,
             onFolderDrag = dragAppListFolder,
             onFolderDragEnd = endFolderDrag,
             privateExpanded = privateExpanded,

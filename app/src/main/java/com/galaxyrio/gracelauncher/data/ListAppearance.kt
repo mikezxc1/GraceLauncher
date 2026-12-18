@@ -39,6 +39,8 @@ data class FontLibrary(
 
 enum class AppNameVisibility { Both, Favorites, AppList, Neither }
 
+enum class AppListMode { Unset, Separate, Merged }
+
 /** Geometry is in dp; text size is in sp. The shared icon designer owns icon size. */
 data class ListAppearance(
     val appSpacing: Int = 16,
@@ -58,8 +60,12 @@ data class ListAppearance(
     /** Folder contents keep their labels unless explicitly linked to the outer list. */
     val applyNameVisibilityToFolders: Boolean = false,
     val appList: AppListLayout = AppListLayout(),
+    val appListMode: AppListMode = AppListMode.Unset,
     val symbolHorizontalOffset: Int = 0,
 ) {
+    val effectiveAppListMode: AppListMode
+        get() = if (appListMode == AppListMode.Merged) AppListMode.Merged else AppListMode.Separate
+
     fun showNames(favorites: Boolean, insideFolder: Boolean = false): Boolean =
         if (insideFolder && !applyNameVisibilityToFolders) true else when (names) {
             AppNameVisibility.Both -> true
@@ -84,6 +90,7 @@ data class ListAppearance(
         put("showRecentlyInstalled", safe.showRecentlyInstalled)
         put("recentlyInstalledName", safe.recentlyInstalledName ?: JSONObject.NULL)
         put("appList", safe.appList.json())
+        put("appListMode", safe.appListMode.name)
         put("symbolHorizontalOffset", safe.symbolHorizontalOffset)
     }.toString() }
 
@@ -104,6 +111,8 @@ data class ListAppearance(
                 showRecentlyInstalled = value.optBoolean("showRecentlyInstalled", true),
                 recentlyInstalledName = if (value.isNull("recentlyInstalledName")) null else value.optString("recentlyInstalledName"),
                 appList = AppListLayout.decode(value.optJSONObject("appList")),
+                appListMode = AppListMode.entries.firstOrNull { it.name == value.optString("appListMode") }
+                    ?: AppListMode.Unset,
                 symbolHorizontalOffset = value.optInt("symbolHorizontalOffset", 0),
             ).normalized()
         }.getOrElse { ListAppearance() }

@@ -45,6 +45,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Surface
@@ -155,6 +157,11 @@ fun HomeScreen(
     actions: LauncherActions = LauncherActions(),
     onWidgetEditingChange: (Boolean) -> Unit = {},
     onWeatherClick: () -> Unit = {},
+    fixedHeader: Boolean = false,
+    providedListState: LazyListState? = null,
+    appListContent: (LazyListScope.() -> Unit)? = null,
+    appListCount: Int = 0,
+    onHomeItemCountChanged: (Int) -> Unit = {},
 ) {
     val now by rememberHomeTime()
     val headphones by rememberHeadphonesConnected()
@@ -162,9 +169,18 @@ fun HomeScreen(
     val homeContent = uiState.visibleHomeContent(headphones, localTime.hour * 60 + localTime.minute)
     val event = if (uiState.settings.calendarAgenda) nextVisibleEvent(uiState.events, now,
         deprioritizeAllDay = uiState.settings.calendar.deprioritizeAllDay) else null
-    val entries = homeContent.items
+    val allEntries = homeContent.items
+    val entries = if (fixedHeader) allEntries.filterNot {
+        it.key == GraceWidget.ClockCalendar.key || it.key == GraceWidget.Baseline.key
+    } else allEntries
     val categoryIcons = uiState.appCategories.associate { it.key to it.icon }
     val entriesByKey = entries.associateBy { it.key }
+    val mergedAppListContent = if (fixedHeader) appListContent else null
+    val homeItemCount = entries.size + if (mergedAppListContent != null && appListCount > 0) 1 else 0
+    val reportHomeItemCount by rememberUpdatedState(onHomeItemCountChanged)
+    LaunchedEffect(fixedHeader, homeItemCount) {
+        if (fixedHeader) reportHomeItemCount(homeItemCount)
+    }
     val favoriteFolders = (uiState.folders + uiState.favoriteFolders).associateBy { it.id }
     var idleMediaDismissed by rememberSaveable(uiState.settings.mediaAlwaysVisible, uiState.settings.mediaPlayer) { mutableStateOf(false) }
     LaunchedEffect(uiState.homeMedia?.sessionId, uiState.homeMedia?.revision) {
@@ -176,7 +192,7 @@ fun HomeScreen(
         title = stringResource(R.string.media_idle_title), artist = stringResource(R.string.media_idle_summary),
         playing = false, canToggle = true, canPrevious = false, canNext = false,
     ) else null
-    val listState = rememberLazyListState()
+    val listState = providedListState ?: rememberLazyListState()
     val homeLayout = uiState.settings.homeLayout
     var topOffset by remember(homeLayout.topOffsetDp) { mutableFloatStateOf(homeLayout.topOffsetDp) }
     var capturedBaseline by rememberSaveable { mutableStateOf<Float?>(null) }
@@ -311,6 +327,38 @@ fun HomeScreen(
         val selectedLayout = selectedWidget?.let { drafts[it] ?: entriesByKey[it]?.widget }
         val toolbarHeight = if (selectedLayout != null) minimumTop + 104.dp else 0.dp
         val inputEnabled = widgetInputEnabled && !editingLayout && !uiState.isLoadingSettings && !uiState.settingsLoadFailed
+        val showFixedHeader = fixedHeader && allEntries.any { it.key == GraceWidget.ClockCalendar.key }
+        var fixedHeaderHeight by remember { mutableStateOf(0.dp) }
+        @Composable
+        fun HomeClockContent(modifier: Modifier = Modifier) {
+            HomeClockHeader(now, event, onDateClick, onClockClick,
+                showBattery = true,
+                clockStyle = uiState.settings.clockStyle,
+                weather = uiState.weather.snapshot?.current.takeIf { uiState.settings.weatherEnabled &&
+                    !uiState.isLoadingSettings && !uiState.settingsLoadFailed },
+                weatherSnapshot = uiState.weather.snapshot.takeIf { uiState.settings.weatherEnabled &&
+                    !uiState.isLoadingSettings && !uiState.settingsLoadFailed },
+                modifier = modifier,
+                showClock = uiState.settings.clockEnabled, showCalendar = uiState.settings.calendarAgenda,
+                agendaEvents = if (uiState.settings.calendarAgenda) uiState.events else emptyList(),
+                tasks = uiState.tasks.tasks, showTasks = uiState.settings.calendar.tasksOrg.enabled,
+                taskPreferences = uiState.settings.calendar.tasksOrg,
+                onTaskClick = { onDateClick() },
+                calendarAboveClock = uiState.settings.calendarAboveClock,
+                deprioritizeAllDay = uiState.settings.calendar.deprioritizeAllDay,
+                interactive = inputEnabled, onLongClick = {}, onWeatherClick = onWeatherClick,
+                clockActive = inputEnabled)
+        }
+        if (showFixedHeader) {
+            Box(Modifier.fillMaxWidth().padding(top = topSpace).testTag("home_fixed_clock")) {
+                Box(Modifier.fillMaxWidth()
+                    .padding(start = uiState.settings.listAppearance.startPadding,
+                        end = uiState.settings.listAppearance.endPadding)
+                    .onSizeChanged { fixedHeaderHeight = with(density) { it.height.toDp() } }) {
+                    HomeClockContent(Modifier.fillMaxWidth())
+                }
+            }
+        }
         // When an off-screen prefix has not been measured yet, align by the
         // marker's key. Measured prefixes use ordinary padding and scroll bounds.
         LaunchedEffect(reorder.keys, aboveHeights, baselineTop, baselineOffset, toolbarHeight, baselinePinned, reorder.draggingKey) {
@@ -320,14 +368,17 @@ fun HomeScreen(
                 else listState.requestScrollToItem(baselineIndex, 0)
             }
         }
+        val listTopPadding = if (fixedHeader) {
+            maxOf(if (showFixedHeader) topSpace + fixedHeaderHeight else minimumTop, toolbarHeight)
+        } else toolbarHeight
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().padding(top = toolbarHeight)
+            modifier = Modifier.fillMaxSize().padding(top = listTopPadding)
                 .overscroll(overscroll).nestedScroll(scrollConnection).testTag("home_content"),
             contentPadding = PaddingValues(start = uiState.settings.listAppearance.startPadding,
                 end = uiState.settings.listAppearance.endPadding,
-                top = ((anchoredOrigin ?: if (baselineIndex >= 0) baselineTop else resolvedTop) - toolbarHeight).coerceAtLeast(0.dp),
-                bottom = if (baselineIndex >= 0 && (anchoredOrigin == null || anchoredOrigin < toolbarHeight))
+                top = if (fixedHeader) 0.dp else ((anchoredOrigin ?: if (baselineIndex >= 0) baselineTop else resolvedTop) - toolbarHeight).coerceAtLeast(0.dp),
+                bottom = if (fixedHeader) 24.dp + bottomInset else if (baselineIndex >= 0 && (anchoredOrigin == null || anchoredOrigin < toolbarHeight))
                     (availableHeight - baselineTop).coerceAtLeast(72.dp + bottomInset) else 72.dp + bottomInset),
             userScrollEnabled = !editingLayout && reorder.draggingKey == null && !resizing,
             overscrollEffect = null,
@@ -445,22 +496,7 @@ fun HomeScreen(
                                     }
                                 }
                             })
-                        grace == GraceWidget.ClockCalendar -> HomeClockHeader(now, event, onDateClick, onClockClick,
-                            showBattery = true,
-                            clockStyle = uiState.settings.clockStyle,
-                            weather = uiState.weather.snapshot?.current.takeIf { uiState.settings.weatherEnabled &&
-                                !uiState.isLoadingSettings && !uiState.settingsLoadFailed },
-                            weatherSnapshot = uiState.weather.snapshot.takeIf { uiState.settings.weatherEnabled &&
-                                !uiState.isLoadingSettings && !uiState.settingsLoadFailed },
-                            showClock = uiState.settings.clockEnabled, showCalendar = uiState.settings.calendarAgenda,
-                            agendaEvents = if (uiState.settings.calendarAgenda) uiState.events else emptyList(),
-                            tasks = uiState.tasks.tasks, showTasks = uiState.settings.calendar.tasksOrg.enabled,
-                            taskPreferences = uiState.settings.calendar.tasksOrg,
-                            onTaskClick = { onDateClick() },
-                            calendarAboveClock = uiState.settings.calendarAboveClock,
-                            deprioritizeAllDay = uiState.settings.calendar.deprioritizeAllDay,
-                            interactive = inputEnabled, onLongClick = {}, onWeatherClick = onWeatherClick,
-                            clockActive = inputEnabled)
+                        grace == GraceWidget.ClockCalendar -> HomeClockContent()
                         // Keep the slot while empty so its height springs to zero instead of
                         // disappearing in one measure pass. Following rows flow into the gap.
                         grace == GraceWidget.Media -> Box(Modifier.fillMaxWidth().animateContentSize(
@@ -561,6 +597,12 @@ fun HomeScreen(
                         }
                     }
                 }
+            }
+            if (mergedAppListContent != null) {
+                if (appListCount > 0) item(key = "home_app_list_gap", contentType = "gap") {
+                    Spacer(Modifier.fillMaxWidth().height(14.dp).testTag("home_app_list_gap"))
+                }
+                mergedAppListContent.invoke(this)
             }
         }
         if (selectedLayout != null) Surface(Modifier.fillMaxWidth()

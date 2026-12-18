@@ -37,11 +37,15 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -89,6 +93,7 @@ import com.galaxyrio.gracelauncher.data.tasks.TasksRepository
 import com.galaxyrio.gracelauncher.MainActivity
 import com.galaxyrio.gracelauncher.WidgetSetupActivity
 import com.galaxyrio.gracelauncher.data.LauncherApp
+import com.galaxyrio.gracelauncher.data.AppListMode
 import com.galaxyrio.gracelauncher.data.icons.GraceButtonIcon
 import com.galaxyrio.gracelauncher.data.icons.IconBackgroundCutter
 import com.galaxyrio.gracelauncher.data.LauncherFolder
@@ -131,6 +136,9 @@ import com.galaxyrio.gracelauncher.ui.components.LauncherIcon
 import com.galaxyrio.gracelauncher.ui.components.LauncherSymbol
 import com.galaxyrio.gracelauncher.ui.components.AppStack
 import com.galaxyrio.gracelauncher.ui.drawer.AppDrawerScreen
+import com.galaxyrio.gracelauncher.ui.drawer.AppDrawerAutoExpand
+import com.galaxyrio.gracelauncher.ui.drawer.appDrawerItems
+import com.galaxyrio.gracelauncher.ui.drawer.rememberDrawerLetterFade
 import com.galaxyrio.gracelauncher.ui.drawer.AppListModel
 import com.galaxyrio.gracelauncher.ui.home.HomeScreen
 import com.galaxyrio.gracelauncher.ui.home.rememberHeadphonesConnected
@@ -587,6 +595,33 @@ fun LauncherRoute(
             actions = actions,
         )
     }
+    val listAppearance = uiState.settings.listAppearance
+    if (!settingsOnly && !uiState.isLoadingSettings && !uiState.settingsLoadFailed &&
+        listAppearance.appListMode == AppListMode.Unset) {
+        AlertDialog(
+            onDismissRequest = {
+                actions.updateSettings {
+                    it.copy(listAppearance = it.listAppearance.copy(appListMode = AppListMode.Separate))
+                }
+            },
+            title = { Text(stringResource(R.string.app_list_mode_prompt_title)) },
+            text = { Text(stringResource(R.string.app_list_mode_prompt_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    actions.updateSettings {
+                        it.copy(listAppearance = it.listAppearance.copy(appListMode = AppListMode.Merged))
+                    }
+                }) { Text(stringResource(R.string.app_list_mode_prompt_merged)) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    actions.updateSettings {
+                        it.copy(listAppearance = it.listAppearance.copy(appListMode = AppListMode.Separate))
+                    }
+                }) { Text(stringResource(R.string.app_list_mode_prompt_separate)) }
+            },
+        )
+    }
 }
 
 @Composable
@@ -602,7 +637,8 @@ internal fun LauncherScreen(
     widgetEditRequest: Int = 0,
     onCalendarHomeVisible: (Boolean) -> Unit = {},
 ) {
-    var drawerOpen by rememberSaveable { mutableStateOf(initialDrawerOpen) }
+    val merged = uiState.settings.listAppearance.effectiveAppListMode == AppListMode.Merged
+    var drawerOpen by rememberSaveable { mutableStateOf(initialDrawerOpen && !merged) }
     val homePager = rememberPagerState { if (uiState.settings.widgetScreen.enabled) 2 else 1 }
     val pageScope = rememberCoroutineScope()
     var editingWidgetScreen by rememberSaveable { mutableStateOf(false) }
@@ -617,12 +653,13 @@ internal fun LauncherScreen(
     var instantButtonEntrance by remember { mutableStateOf(false) }
     val currentButtonTransition by rememberUpdatedState(buttonTransition)
     val searchTransition = buttonTransition?.takeIf { it.action == GraceButtonAction.Search }
-    val drawerTransition = buttonTransition?.takeIf { it.action == GraceButtonAction.AppList }
+    val drawerTransition = buttonTransition?.takeIf { it.action == GraceButtonAction.AppList && !merged }
     val searchQuery = rememberTextFieldState()
     var editingHome by rememberSaveable { mutableStateOf(false) }
     var privateListOpen by remember { mutableStateOf(false) }
     var workListOpen by remember { mutableStateOf(false) }
     var privateSwipeAnchor by remember { mutableStateOf<Rect?>(null) }
+    var privateSwipeFromAppList by remember { mutableStateOf(false) }
     var privateFolderWasOpen by remember { mutableStateOf(false) }
     val latestUiState by rememberUpdatedState(uiState)
     val latestActions by rememberUpdatedState(actions)
@@ -665,6 +702,9 @@ internal fun LauncherScreen(
             headphones = categoryHeadphones, minuteOfDay = categoryMinute)
     }
     val drawerState = rememberLazyListState()
+    val mergedListState = rememberLazyListState()
+    var homeItemCount by remember { mutableStateOf(0) }
+    val mergedLetterFade = rememberDrawerLetterFade(selectedLetter)
     val appearance = rememberLauncherAppearance(uiState.textMode, uiState.themedIcons,
         uiState.settings.iconDesign?.design?.iconSize ?: 100, uiState.settings.iconDisplay)
     val context = LocalContext.current
@@ -770,9 +810,10 @@ internal fun LauncherScreen(
         }
         observedLockVersion = uiState.privateSpace.lockVersion
     }
-    LaunchedEffect(drawerOpen, overlay, privateListOpen, uiState.settings.privateSpace.display, uiState.settings.privateSpace.locksOnExit) {
+    LaunchedEffect(drawerOpen, merged, overlay, privateListOpen, uiState.settings.privateSpace.display, uiState.settings.privateSpace.locksOnExit) {
+        val listSurfaceOpen = drawerOpen || merged
         val editingPrivate = (overlay as? LauncherOverlay.SettingsDestination)?.page == "PrivateSpaceEditor"
-        val leavingList = !drawerOpen || (overlay != null && !privateAppEditing)
+        val leavingList = !listSurfaceOpen || (overlay != null && !privateAppEditing)
         if (privateListOpen && (uiState.settings.privateSpace.display != PrivateSpaceDisplay.List || editingPrivate ||
                 (leavingList && uiState.settings.privateSpace.locksOnExit))) {
             privateListOpen = false
@@ -788,11 +829,21 @@ internal fun LauncherScreen(
         pageScope.launch { homePager.scrollToPage(0) }
         editingWidgetScreen = false; drawerOpen = false; selectedLetter = null; overlay = null; editingHome = true
     })
-    LaunchedEffect(drawerOpen, workFolder, uiState.settings.workProfile.display) {
-        if (!drawerOpen || workFolder == null || uiState.settings.workProfile.display != PrivateSpaceDisplay.List) workListOpen = false
+    LaunchedEffect(drawerOpen, merged, workFolder, uiState.settings.workProfile.display) {
+        if ((!drawerOpen && !merged) || workFolder == null || uiState.settings.workProfile.display != PrivateSpaceDisplay.List) workListOpen = false
     }
     val backProgress = remember { Animatable(0f) }
     val homeListMotion = remember { HomeListMotion(drawerOpen) }
+    LaunchedEffect(merged) {
+        if (merged) {
+            drawerOpen = false
+            selectedLetter = null
+            if (buttonTransition?.action == GraceButtonAction.AppList) buttonTransition = null
+            homeListMotion.snapTo(drawerOpen = false)
+        } else {
+            homeItemCount = 0
+        }
+    }
     var settingsBarBackground by remember { mutableStateOf(SettingsSystemBarBackground.Surface) }
     val wallpaperSettings = settingsBarBackground == SettingsSystemBarBackground.Wallpaper ||
         settingsBarBackground == SettingsSystemBarBackground.WallpaperWithBottomScrim
@@ -941,14 +992,14 @@ internal fun LauncherScreen(
         },
     )
     val highlightedAppKey = (overlay as? LauncherOverlay.AppDetails)?.app?.key
-    val openPrivateSpace: (Rect) -> Unit = { bounds ->
-        val fromFavorites = !drawerOpen
+    val openPrivateSpace: (Rect, Boolean) -> Unit = { bounds, fromAppList ->
+        val fromFavorites = !fromAppList
         when {
             uiState.isDefaultHome == false -> actions.requestDefaultHome()
             uiState.privateSpace.user == null -> actions.openPrivateSpaceSettings()
             else -> actions.requestPrivateSpace(false) {
                 workListOpen = false
-                drawerOpen = !fromFavorites
+                drawerOpen = !fromFavorites && !merged
                 selectedLetter = null
                 if (fromFavorites) {
                     privateListOpen = false
@@ -966,10 +1017,11 @@ internal fun LauncherScreen(
             overlay = LauncherOverlay.SettingsDestination("PrivateSpaceEditor")
         }
     }
-    val openFolder: (LauncherFolder, Rect) -> Unit = { folder, bounds ->
+    fun openFolderFrom(folder: LauncherFolder, bounds: Rect, fromAppList: Boolean) {
         when {
-            folder.id == PrivateSpaceFolderId -> openPrivateSpace(bounds)
-            folder.id == WorkProfileFolderId && drawerOpen && uiState.settings.workProfile.display == PrivateSpaceDisplay.List -> {
+            folder.id == PrivateSpaceFolderId -> openPrivateSpace(bounds, fromAppList)
+            folder.id == WorkProfileFolderId && fromAppList && (drawerOpen || merged) &&
+                uiState.settings.workProfile.display == PrivateSpaceDisplay.List -> {
                 privateListOpen = false
                 actions.closePrivateSpace()
                 workListOpen = !workListOpen
@@ -978,6 +1030,8 @@ internal fun LauncherScreen(
             else -> overlay = LauncherOverlay.Folder(folder, bounds)
         }
     }
+    val openFolder: (LauncherFolder, Rect) -> Unit = { folder, bounds -> openFolderFrom(folder, bounds, fromAppList = false) }
+    val openAppListFolder: (LauncherFolder, Rect) -> Unit = { folder, bounds -> openFolderFrom(folder, bounds, fromAppList = true) }
     val editFolder: (LauncherFolder) -> Unit = {
         when (it.id) {
             PrivateSpaceFolderId -> editPrivateSpace()
@@ -985,25 +1039,65 @@ internal fun LauncherScreen(
             else -> overlay = if (it.isAppStack) LauncherOverlay.FolderSettings(it.id) else LauncherOverlay.AppDetails(uiState.folderItem(it))
         }
     }
-    val dragFolder: (LauncherFolder, Rect, Boolean) -> Unit = { folder, bounds, expanded ->
-        val canRevealPrivateFolder = (!drawerOpen || uiState.settings.privateSpace.display == PrivateSpaceDisplay.Folder) &&
+    fun dragFolderFrom(folder: LauncherFolder, bounds: Rect, expanded: Boolean, fromAppList: Boolean) {
+        val listSurfaceOpen = drawerOpen || (merged && fromAppList)
+        val canRevealPrivateFolder = (!listSurfaceOpen || uiState.settings.privateSpace.display == PrivateSpaceDisplay.Folder) &&
             uiState.privateContentVisible && uiState.isDefaultHome != false
         // Once its contents are available, a private folder uses the same live
         // reveal/reversal as ordinary folders. Defer only the credential UI or
         // inline-list opening until the row's pointer gesture has finished.
-        if (folder.id == PrivateSpaceFolderId && !canRevealPrivateFolder) privateSwipeAnchor = bounds
-        else {
+        if (folder.id == PrivateSpaceFolderId && !canRevealPrivateFolder) {
+            privateSwipeAnchor = bounds
+            privateSwipeFromAppList = fromAppList
+        } else {
             val current = overlay as? LauncherOverlay.Folder
             if (current?.folder?.id == folder.id) current.reveal.expanded = expanded
             else overlay = LauncherOverlay.Folder(folder, bounds, ShortcutRevealState(expanded, dragging = true))
         }
     }
+    val dragFolder: (LauncherFolder, Rect, Boolean) -> Unit = { folder, bounds, expanded ->
+        dragFolderFrom(folder, bounds, expanded, fromAppList = false)
+    }
+    val dragAppListFolder: (LauncherFolder, Rect, Boolean) -> Unit = { folder, bounds, expanded ->
+        dragFolderFrom(folder, bounds, expanded, fromAppList = true)
+    }
     val endFolderDrag: (Boolean) -> Unit = { commit ->
         val privateAnchor = privateSwipeAnchor
         privateSwipeAnchor = null
-        if (privateAnchor != null) { if (commit) openPrivateSpace(privateAnchor) }
+        if (privateAnchor != null) { if (commit) openPrivateSpace(privateAnchor, fromAppList = privateSwipeFromAppList) }
         else (overlay as? LauncherOverlay.Folder)?.reveal?.let { it.expanded = commit; it.dragging = false }
     }
+    val mergedAppListContent: (LazyListScope.() -> Unit)? = if (merged) {
+        {
+            appDrawerItems(
+                model = model,
+                selectedLetter = selectedLetter,
+                letterFade = mergedLetterFade,
+                onLaunchApp = onLaunchApp,
+                onAppDetails = { overlay = LauncherOverlay.AppDetails(it, fromAppList = true) },
+                onAppShortcuts = openAppPopup,
+                rowGestures = rowGestures,
+                highlightedAppKey = highlightedAppKey,
+                onOpenFolder = openAppListFolder,
+                onEditFolder = editFolder,
+                onFolderDrag = dragAppListFolder,
+                onFolderDragEnd = endFolderDrag,
+                notificationsFor = { uiState.notificationPreviewsFor(it) },
+                folderApps = (uiState.folders + listOfNotNull(workFolder, privateFolder, recentFolder)).associate { it.id to uiState.folderItem(it) },
+                appStackContent = { stack -> AppStack(stack, uiState,
+                    onLaunch = { app, bounds -> actions.launchAppAt?.invoke(app, bounds) ?: onLaunchApp(app) },
+                    onOpenPopup = { app, bounds -> openAppPopup(app, bounds) },
+                    onDetails = { overlay = LauncherOverlay.AppDetails(it, fromAppList = true) }, onEdit = { editFolder(stack) },
+                    modifier = Modifier.padding(horizontal = (8f - com.galaxyrio.gracelauncher.data.AppStackInset).dp, vertical = 4.dp)) },
+                privateAppsPublic = uiState.settings.privateSpace.exposesApps,
+                privateLoading = uiState.privateAppsLoading,
+                privateFailed = uiState.privateAppsFailed,
+                onPrivateSpaceSettings = actions.openPrivateSpaceSettings,
+                onRetryPrivateSpace = { actions.requestPrivateSpace(true, actions.refreshApps) },
+                onWorkProfileSettings = actions.openWorkProfileSettings,
+            )
+        }
+    } else null
     val popupReveal = when (val current = overlay) {
         is LauncherOverlay.Shortcuts -> current.reveal
         is LauncherOverlay.Folder -> current.reveal
@@ -1066,6 +1160,16 @@ internal fun LauncherScreen(
                 } else Toast.makeText(context, R.string.folder_unavailable, Toast.LENGTH_SHORT).show()
             }
             GraceButtonAction.AppList -> {
+                if (merged) {
+                    editingWidgetScreen = false
+                    selectedLetter = null
+                    overlay = null
+                    pageScope.launch {
+                        if (homePager.currentPage != 0) homePager.scrollToPage(0)
+                        if (model.items.isNotEmpty()) mergedListState.animateScrollToItem(homeItemCount)
+                    }
+                    return
+                }
                 editingWidgetScreen = false
                 pageScope.launch { homePager.scrollToPage(0) }
                 if (fromButton && buttonSettings.animationsEnabled)
@@ -1133,6 +1237,19 @@ internal fun LauncherScreen(
         val drawerTop = statusBarHeight + safeHeight * 0.28f
         val alphabet = uiState.settings.listAppearance.alphabet.normalized()
         val railLayout = alphabet.layout(maxHeight.value, model.letters.size + 1)
+        if (merged) {
+            AppDrawerAutoExpand(
+                model = model,
+                listState = mergedListState,
+                privateExpanded = privateExpanded,
+                workExpanded = workExpanded,
+                privateLoading = uiState.privateAppsLoading,
+                appStartIndex = homeItemCount,
+                topSpace = 0.dp,
+                safeTop = 0,
+                bottomInset = bottomInset,
+            )
+        }
 
         CompositionLocalProvider(LocalHomeAnimationTarget provides true) {
           HorizontalPager(
@@ -1188,6 +1305,11 @@ internal fun LauncherScreen(
                 onFolderDragEnd = endFolderDrag,
                 onMediaCommand = actions.controlMedia,
                 onDismissMedia = actions.dismissMedia,
+                fixedHeader = merged,
+                providedListState = if (merged) mergedListState else null,
+                appListContent = mergedAppListContent,
+                appListCount = model.items.size,
+                onHomeItemCountChanged = { homeItemCount = it },
                 modifier = Modifier.fillMaxSize(),
             )
            } else {
@@ -1207,6 +1329,7 @@ internal fun LauncherScreen(
 
         // One complete list and one scroll state for both held and released
         // views. Content padding anchors headings without reserving a viewport.
+        if (!merged) {
         AppDrawerScreen(
             model = model,
             folderApps = (uiState.folders + listOfNotNull(workFolder, privateFolder, recentFolder)).associate { it.id to uiState.folderItem(it) },
@@ -1224,9 +1347,9 @@ internal fun LauncherScreen(
             onAppShortcuts = openAppPopup,
             rowGestures = rowGestures,
             highlightedAppKey = highlightedAppKey,
-            onOpenFolder = openFolder,
+            onOpenFolder = openAppListFolder,
             onEditFolder = editFolder,
-            onFolderDrag = dragFolder,
+            onFolderDrag = dragAppListFolder,
             onFolderDragEnd = endFolderDrag,
             privateExpanded = privateExpanded,
             privateAppsPublic = uiState.settings.privateSpace.exposesApps,
@@ -1244,6 +1367,7 @@ internal fun LauncherScreen(
                 }
                 .graceReveal(drawerTransition, reveal = true).statusBarContentFade(),
         )
+        }
 
         // Outgoing pages remain drawn until their exit finishes, but cannot launch
         // apps accidentally. The persistent alphabet rail stays above this shield,
@@ -1268,13 +1392,20 @@ internal fun LauncherScreen(
             leftTouchEnabled = uiState.settings.listAppearance.leftAlphabet,
             letters = model.letters,
             categorySections = model.categorySections,
-            selectedLetter = if (drawerOpen) selectedLetter else null,
+            selectedLetter = if (drawerOpen || (merged && homePager.currentPage == 0)) selectedLetter else null,
             height = railLayout.heightDp.dp,
             topOffset = railLayout.topDp.dp,
             touchHeight = maxHeight,
             viewportWidth = maxWidth,
             onLetterSelected = { letter ->
-                if (letter == null) {
+                if (merged) {
+                    if (letter == null) {
+                        selectedLetter = null
+                    } else {
+                        selectedLetter = letter
+                        mergedListState.requestScrollToItem(homeItemCount + model.indexOfSection(letter))
+                    }
+                } else if (letter == null) {
                     drawerOpen = false
                     selectedLetter = null
                 } else {
@@ -1299,7 +1430,9 @@ internal fun LauncherScreen(
                 performGestureAction(uiState.settings.homeGestures.alphabetDoubleTap, origin, fromButton = false)
             } else null,
             // Widget screen always hides the idle glyphs; its edge touch areas stay active.
-            autoHide = if (drawerOpen) !alphabet.showInAppList else !showHomeAlphabet || homePager.currentPage == 1,
+            autoHide = if (merged) {
+                homePager.currentPage == 1 || !(showHomeAlphabet || alphabet.showInAppList)
+            } else if (drawerOpen) !alphabet.showInAppList else !showHomeAlphabet || homePager.currentPage == 1,
         )
         if (!editingWidgetScreen && !editingHomeContent && ((!drawerOpen && editingHome) || uiState.settings.graceButton.isVisible(drawerOpen))) {
             val buttonBounds = uiState.settings.graceButton.layout.bounds(maxWidth.value, maxHeight.value,

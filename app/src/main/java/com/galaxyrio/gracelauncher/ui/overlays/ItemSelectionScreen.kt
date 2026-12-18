@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +29,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.galaxyrio.gracelauncher.R
@@ -268,7 +270,53 @@ internal fun AppListEditorScreen(uiState: LauncherUiState, actions: LauncherActi
             entry.key == AppListBlock.GraceLauncher.key -> ({ editingGrace = true })
             else -> null
         } },
+        header = {
+            AppListDisplayModeHeader(
+                mode = appearance.appListMode,
+                enabled = !uiState.isLoadingSettings && !uiState.settingsLoadFailed,
+                onModeChange = { mode ->
+                    actions.updateSettings {
+                        it.copy(listAppearance = it.listAppearance.copy(appListMode = mode))
+                    }
+                },
+            )
+        },
     )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AppListDisplayModeHeader(mode: AppListMode, enabled: Boolean, onModeChange: (AppListMode) -> Unit) {
+    val selected = if (mode == AppListMode.Merged) AppListMode.Merged else AppListMode.Separate
+    Column(Modifier.fillMaxWidth().testTag("app_list_display_mode").padding(horizontal = 8.dp, vertical = 8.dp)) {
+        Text(stringResource(R.string.app_list_display_mode), style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        ) {
+            listOf(AppListMode.Merged, AppListMode.Separate).forEachIndexed { index, option ->
+                ToggleButton(
+                    checked = option == selected,
+                    onCheckedChange = { onModeChange(option) },
+                    enabled = enabled,
+                    shapes = if (index == 0) ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        else ButtonGroupDefaults.connectedTrailingButtonShapes(),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag(
+                        if (option == AppListMode.Merged) "app_list_mode_merged" else "app_list_mode_separate"
+                    ).semantics { role = Role.RadioButton },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                ) {
+                    Text(
+                        stringResource(if (option == AppListMode.Merged) R.string.app_list_mode_merged
+                            else R.string.app_list_mode_separate),
+                        style = MaterialTheme.typography.labelMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

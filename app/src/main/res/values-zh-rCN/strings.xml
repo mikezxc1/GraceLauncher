@@ -1028,6 +1028,13 @@
     <string name="app_list_edit">编辑应用列表</string>
     <string name="app_list_grace_settings">Grace 设置</string>
     <string name="app_list_add_grace">Grace 启动器</string>
+    <string name="app_list_display_mode">显示方式</string>
+    <string name="app_list_mode_merged">合并到首页</string>
+    <string name="app_list_mode_separate">独立应用列表</string>
+    <string name="app_list_mode_prompt_title">选择应用列表方式</string>
+    <string name="app_list_mode_prompt_message">合并到首页：应用列表会与首页一起展示，应用和首页内容可以在同一处查看。独立应用列表：应用列表保留在单独页面。之后可在 设置 → 应用列表 → 显示方式 中修改。</string>
+    <string name="app_list_mode_prompt_merged">合并到首页</string>
+    <string name="app_list_mode_prompt_separate">保持独立应用列表</string>
     <string name="alphabet_show_in">显示在</string>
     <string name="list_symbol_horizontal_offset">符号水平偏移</string>
     <string name="alphabet_touch_area">显示触控区域</string>

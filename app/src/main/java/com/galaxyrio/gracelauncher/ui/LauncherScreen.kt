@@ -858,7 +858,7 @@ internal fun LauncherScreen(
     val statusBarPull = rememberLauncherSystemBars(
         autoHide = uiState.settings.hideStatusBar && (!fullScreen || searching),
         darkIcons = darkSystemIcons,
-        allowPullDown = !fullScreen && !editingHome && !editingWidgetScreen && !editingHomeContent && overlay == null && buttonTransition == null,
+        allowPullDown = uiState.settings.allowStatusBarPull && !fullScreen && !editingHome && !editingWidgetScreen && !editingHomeContent && overlay == null && buttonTransition == null,
         darkNavigationIcons = when {
             isSettings && settingsBarBackground == SettingsSystemBarBackground.WallpaperWithBottomScrim ->
                 MaterialTheme.colorScheme.surfaceContainer.luminance() > 0.5f

@@ -508,6 +508,8 @@
     <string name="settings_misc">其他</string>
     <string name="settings_hide_status_bar">隐藏状态栏</string>
     <string name="settings_hide_status_bar_summary">在主页和应用列表隐藏系统状态栏</string>
+    <string name="settings_allow_status_bar_pull">桌面下滑唤出状态栏</string>
+    <string name="settings_allow_status_bar_pull_summary">关闭后，在主屏和应用列表内下滑不会唤出状态栏；仍可从屏幕顶部边缘下滑唤出。</string>
     <string name="settings_hide_favorite_names">隐藏收藏名称</string>
     <string name="settings_hide_favorite_names_summary">应用列表中的名称仍然显示</string>
     <string name="settings_dim_wallpaper">壁纸遮罩</string>

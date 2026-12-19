@@ -42,6 +42,7 @@ data class LauncherSettings(
     val clockStyle: ClockStyle = ClockStyle(),
     val homeLayout: HomeLayout = HomeLayout(),
     val hideStatusBar: Boolean = true,
+    val allowStatusBarPull: Boolean = true,
     val hideAlphabet: Boolean = false,
     /** Legacy column; ListAppearance migrates this into names on first read. */
     val hideFavoriteNames: Boolean = false,

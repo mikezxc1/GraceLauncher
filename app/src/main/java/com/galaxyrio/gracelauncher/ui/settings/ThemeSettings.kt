@@ -157,8 +157,14 @@ internal fun ThemeSettings(
             item {
                 SettingsToggleItem(
                     stringResource(R.string.settings_hide_status_bar), stringResource(R.string.settings_hide_status_bar_summary),
-                    settings.hideStatusBar, 0, 1, "settings_hide_status_bar",
+                    settings.hideStatusBar, 0, 2, "settings_hide_status_bar",
                 ) { value -> actions.updateSettings { it.copy(hideStatusBar = value) } }
+            }
+            item {
+                SettingsToggleItem(
+                    stringResource(R.string.settings_allow_status_bar_pull), stringResource(R.string.settings_allow_status_bar_pull_summary),
+                    settings.allowStatusBarPull, 1, 2, "settings_allow_status_bar_pull",
+                ) { value -> actions.updateSettings { it.copy(allowStatusBarPull = value) } }
             }
         }
     }

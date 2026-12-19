@@ -520,7 +520,7 @@
     <string name="settings_hide_status_bar">Hide status bar</string>
     <string name="settings_hide_status_bar_summary">Hide on the home screen and app list</string>
     <string name="settings_allow_status_bar_pull">Swipe down for status bar</string>
-    <string name="settings_allow_status_bar_pull_summary">When off, swiping down on the home screen or app list won't reveal the status bar; a swipe from the top screen edge still works.</string>
+    <string name="settings_allow_status_bar_pull_summary">When off, swiping down on the home screen or app list does not reveal the status bar; a swipe from the top screen edge still works.</string>
     <string name="settings_hide_favorite_names">Hide names from favorites</string>
     <string name="settings_hide_favorite_names_summary">Keep names visible in the app list</string>
     <string name="settings_dim_wallpaper">Dim wallpaper</string>

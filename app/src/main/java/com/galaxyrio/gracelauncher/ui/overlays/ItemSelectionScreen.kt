@@ -271,15 +271,26 @@ internal fun AppListEditorScreen(uiState: LauncherUiState, actions: LauncherActi
             else -> null
         } },
         header = {
-            AppListDisplayModeHeader(
-                mode = appearance.appListMode,
-                enabled = !uiState.isLoadingSettings && !uiState.settingsLoadFailed,
-                onModeChange = { mode ->
-                    actions.updateSettings {
-                        it.copy(listAppearance = it.listAppearance.copy(appListMode = mode))
-                    }
-                },
-            )
+            Column {
+                AppListDisplayModeHeader(
+                    mode = appearance.appListMode,
+                    enabled = !uiState.isLoadingSettings && !uiState.settingsLoadFailed,
+                    onModeChange = { mode ->
+                        actions.updateSettings {
+                            it.copy(listAppearance = it.listAppearance.copy(appListMode = mode))
+                        }
+                    },
+                )
+                AppListSectionHeaderModeHeader(
+                    mode = appearance.sectionHeaderMode,
+                    enabled = !uiState.isLoadingSettings && !uiState.settingsLoadFailed,
+                    onModeChange = { mode ->
+                        actions.updateSettings {
+                            it.copy(listAppearance = it.listAppearance.copy(sectionHeaderMode = mode))
+                        }
+                    },
+                )
+            }
         },
     )
 }
@@ -310,6 +321,50 @@ private fun AppListDisplayModeHeader(mode: AppListMode, enabled: Boolean, onMode
                     Text(
                         stringResource(if (option == AppListMode.Merged) R.string.app_list_mode_merged
                             else R.string.app_list_mode_separate),
+                        style = MaterialTheme.typography.labelMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AppListSectionHeaderModeHeader(mode: AppListSectionHeaderMode, enabled: Boolean, onModeChange: (AppListSectionHeaderMode) -> Unit) {
+    Column(Modifier.fillMaxWidth().testTag("app_list_section_headers").padding(horizontal = 8.dp, vertical = 8.dp)) {
+        Text(stringResource(R.string.app_list_section_headers), style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        ) {
+            AppListSectionHeaderMode.entries.forEachIndexed { index, option ->
+                ToggleButton(
+                    checked = option == mode,
+                    onCheckedChange = { onModeChange(option) },
+                    enabled = enabled,
+                    shapes = when (index) {
+                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        AppListSectionHeaderMode.entries.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag(
+                        when (option) {
+                            AppListSectionHeaderMode.Top -> "app_list_section_header_top"
+                            AppListSectionHeaderMode.Side -> "app_list_section_header_side"
+                            AppListSectionHeaderMode.Hidden -> "app_list_section_header_hidden"
+                        }
+                    ).semantics { role = Role.RadioButton },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                ) {
+                    Text(
+                        stringResource(when (option) {
+                            AppListSectionHeaderMode.Top -> R.string.app_list_section_header_top
+                            AppListSectionHeaderMode.Side -> R.string.app_list_section_header_side
+                            AppListSectionHeaderMode.Hidden -> R.string.app_list_section_header_hidden
+                        }),
                         style = MaterialTheme.typography.labelMedium,
                         textAlign = TextAlign.Center,
                     )

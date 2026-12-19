@@ -40,6 +40,7 @@ data class FontLibrary(
 enum class AppNameVisibility { Both, Favorites, AppList, Neither }
 
 enum class AppListMode { Unset, Separate, Merged }
+enum class AppListSectionHeaderMode { Top, Side, Hidden }
 
 /** Geometry is in dp; text size is in sp. The shared icon designer owns icon size. */
 data class ListAppearance(
@@ -61,6 +62,7 @@ data class ListAppearance(
     val applyNameVisibilityToFolders: Boolean = false,
     val appList: AppListLayout = AppListLayout(),
     val appListMode: AppListMode = AppListMode.Unset,
+    val sectionHeaderMode: AppListSectionHeaderMode = AppListSectionHeaderMode.Top,
     val symbolHorizontalOffset: Int = 0,
 ) {
     val effectiveAppListMode: AppListMode
@@ -91,6 +93,7 @@ data class ListAppearance(
         put("recentlyInstalledName", safe.recentlyInstalledName ?: JSONObject.NULL)
         put("appList", safe.appList.json())
         put("appListMode", safe.appListMode.name)
+        put("sectionHeaderMode", safe.sectionHeaderMode.name)
         put("symbolHorizontalOffset", safe.symbolHorizontalOffset)
     }.toString() }
 
@@ -113,6 +116,8 @@ data class ListAppearance(
                 appList = AppListLayout.decode(value.optJSONObject("appList")),
                 appListMode = AppListMode.entries.firstOrNull { it.name == value.optString("appListMode") }
                     ?: AppListMode.Unset,
+                sectionHeaderMode = AppListSectionHeaderMode.entries.firstOrNull { it.name == value.optString("sectionHeaderMode") }
+                    ?: AppListSectionHeaderMode.Top,
                 symbolHorizontalOffset = value.optInt("symbolHorizontalOffset", 0),
             ).normalized()
         }.getOrElse { ListAppearance() }

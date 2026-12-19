@@ -1067,6 +1067,10 @@
     <string name="app_list_mode_prompt_message">Merge into home: the app list is shown together with the home page so apps and home content can be reached in one place. Separate app list: the app list stays on its own page. You can change this later in Settings → App list → Display mode.</string>
     <string name="app_list_mode_prompt_merged">Merge into home</string>
     <string name="app_list_mode_prompt_separate">Keep separate app list</string>
+    <string name="app_list_section_headers">Section letters</string>
+    <string name="app_list_section_header_top">Above</string>
+    <string name="app_list_section_header_side">Beside</string>
+    <string name="app_list_section_header_hidden">Hidden</string>
     <string name="alphabet_show_in">Show in</string>
     <string name="list_symbol_horizontal_offset">Symbol horizontal offset</string>
     <string name="alphabet_touch_area">Show touch area</string>

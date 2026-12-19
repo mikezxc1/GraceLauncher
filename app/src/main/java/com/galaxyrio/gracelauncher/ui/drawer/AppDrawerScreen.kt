@@ -4,6 +4,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,7 +19,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
@@ -30,16 +34,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.galaxyrio.gracelauncher.data.AppCategory
+import com.galaxyrio.gracelauncher.data.AppListSectionHeaderMode
 import com.galaxyrio.gracelauncher.data.LauncherApp
 import com.galaxyrio.gracelauncher.data.LauncherFolder
 import com.galaxyrio.gracelauncher.data.PrivateSpaceFolderId
@@ -47,10 +61,12 @@ import com.galaxyrio.gracelauncher.data.notifications.AppNotification
 import com.galaxyrio.gracelauncher.R
 import com.galaxyrio.gracelauncher.ui.components.AppRowGestures
 import com.galaxyrio.gracelauncher.ui.components.AppListSectionHeader
+import com.galaxyrio.gracelauncher.ui.components.CategoryIndicator
 import com.galaxyrio.gracelauncher.ui.components.LauncherAppRow
 import com.galaxyrio.gracelauncher.ui.components.FolderRow
 import com.galaxyrio.gracelauncher.ui.components.LauncherLayout
 import com.galaxyrio.gracelauncher.ui.components.LocalListAppearance
+import com.galaxyrio.gracelauncher.ui.components.listLabelStyle
 import com.galaxyrio.gracelauncher.ui.components.startPadding
 import com.galaxyrio.gracelauncher.ui.components.endPadding
 import com.galaxyrio.gracelauncher.ui.components.stableStatusBarInset
@@ -231,79 +247,131 @@ internal fun LazyListScope.appDrawerItems(
     onRetryPrivateSpace: () -> Unit = {},
     onWorkProfileSettings: () -> Unit = {},
 ) {
-    items(
+    itemsIndexed(
         items = model.items,
-        key = { "drawer:${it.key}" },
-        contentType = { when (it) { is DrawerItem.Header -> "header"; is DrawerItem.App, is DrawerItem.PrivateApp -> "app"; is DrawerItem.Folder -> "folder"; DrawerItem.PrivateStatus, DrawerItem.WorkStatus -> "status" } },
-    ) { item ->
+        key = { _, it -> "drawer:${it.key}" },
+        contentType = { _, it -> when (it) { is DrawerItem.Header -> "header"; is DrawerItem.App, is DrawerItem.PrivateApp -> "app"; is DrawerItem.Folder -> "folder"; DrawerItem.PrivateStatus, DrawerItem.WorkStatus -> "status" } },
+    ) { index, item ->
         val listAppearance = LocalListAppearance.current
         val appearance = LocalLauncherAppearance.current
+        val mode = LocalListAppearance.current.sectionHeaderMode
+        val drawSideLetter = mode == AppListSectionHeaderMode.Side &&
+            item !is DrawerItem.Header &&
+            model.items.getOrNull(index - 1) is DrawerItem.Header &&
+            listAppearance.startPadding >= 16.dp
         // Keep every item's key and measured height. Hiding a group must
         // not change scroll bounds or move the selected header on release.
         Box(Modifier.retainItemSpace(selectedLetter == null || item.section == selectedLetter)
             .graphicsLayer {
                 alpha = if (selectedLetter == null && item.section != letterFade.lastSelectedLetter) letterFade.releasedItemsAlpha.value else 1f
             }) {
-            when (item) {
-                is DrawerItem.Header -> {
-                    val category = model.categorySections[item.section]
-                    AppListSectionHeader(
-                        label = if (category != null) categoryLabel(category) else when (item.section) {
-                            FolderSection -> stringResource(R.string.drawer_folders)
-                            GraceSection -> stringResource(R.string.app_name)
-                            else -> item.section
-                        },
-                        modifier = Modifier.testTag("section:${item.section}"), icon = category?.icon,
+            Box(Modifier.then(if (drawSideLetter) Modifier.fillMaxWidth() else Modifier)) {
+                when (item) {
+                    is DrawerItem.Header -> {
+                        if (mode == AppListSectionHeaderMode.Top) {
+                            val category = model.categorySections[item.section]
+                            AppListSectionHeader(
+                                label = if (category != null) categoryLabel(category) else when (item.section) {
+                                    FolderSection -> stringResource(R.string.drawer_folders)
+                                    GraceSection -> stringResource(R.string.app_name)
+                                    else -> item.section
+                                },
+                                modifier = Modifier.testTag("section:${item.section}"), icon = category?.icon,
+                            )
+                        } else Box(Modifier.height(0.dp))
+                    }
+                    is DrawerItem.App -> LauncherAppRow(
+                        showLabel = listAppearance.showNames(favorites = false, insideFolder = item.section == FolderSection),
+                        app = item.app,
+                        onClick = { onLaunchApp(item.app) },
+                        onLongClick = { onAppDetails(item.app) },
+                        onSwipeRight = { onAppShortcuts(item.app, it) },
+                        gestures = rowGestures,
+                        highlighted = highlightedAppKey == item.app.key,
+                        notifications = notificationsFor(item.app),
                     )
-                }
-                is DrawerItem.App -> LauncherAppRow(
-                    showLabel = listAppearance.showNames(favorites = false, insideFolder = item.section == FolderSection),
-                    app = item.app,
-                    onClick = { onLaunchApp(item.app) },
-                    onLongClick = { onAppDetails(item.app) },
-                    onSwipeRight = { onAppShortcuts(item.app, it) },
-                    gestures = rowGestures,
-                    highlighted = highlightedAppKey == item.app.key,
-                    notifications = notificationsFor(item.app),
-                )
-                is DrawerItem.Folder -> if (item.folder.isAppStack && appStackContent != null) appStackContent(item.folder) else FolderRow(
-                    showLabel = listAppearance.showNames(favorites = false),
-                    folder = item.folder,
-                    app = folderApps[item.folder.id] ?: item.folder.asApp(),
-                    notifications = notificationsFor(folderApps[item.folder.id] ?: item.folder.asApp()),
-                    highlighted = highlightedAppKey == item.folder.key,
-                    onOpen = { onOpenFolder(item.folder, it) },
-                    onLongClick = { onEditFolder(item.folder) },
-                    onDrag = { bounds, expanded -> onFolderDrag(item.folder, bounds, expanded) },
-                    onDragEnd = onFolderDragEnd,
-                    onSwipeLeft = rowGestures.onOpenFirst?.let { open -> { bounds ->
-                        open(folderApps[item.folder.id] ?: item.folder.asApp(), bounds)
-                    } },
-                )
-                is DrawerItem.PrivateApp -> LauncherAppRow(
-                    showLabel = listAppearance.showNames(favorites = false, insideFolder = true),
-                    app = item.app, onClick = { onLaunchApp(item.app) }, onLongClick = { onAppDetails(item.app) },
-                    onSwipeRight = { if (privateAppsPublic) onAppShortcuts(item.app, it) },
-                    gestures = if (privateAppsPublic) rowGestures else AppRowGestures(onLaunchAt = rowGestures.onLaunchAt),
-                    highlighted = highlightedAppKey == item.app.key,
-                    modifier = Modifier.animateItem(fadeOutSpec = null),
-                )
-                DrawerItem.WorkStatus -> Column(Modifier.padding(start = LauncherLayout.ContentInset, bottom = 12.dp)) {
-                    Text(stringResource(R.string.work_profile_no_apps), Modifier.padding(vertical = 12.dp), color = appearance.text,
-                        style = MaterialTheme.typography.bodyMedium.copy(shadow = appearance.textShadow))
-                    TextButton(onClick = onWorkProfileSettings) { Text(stringResource(R.string.work_profile_setup), color = appearance.text) }
-                }
-                DrawerItem.PrivateStatus -> Column(Modifier.padding(start = LauncherLayout.ContentInset, bottom = 12.dp)) {
-                    Text(stringResource(when { privateLoading -> R.string.private_space_loading
-                        privateFailed -> R.string.private_space_unavailable; else -> R.string.private_space_empty }),
-                        Modifier.padding(vertical = 12.dp), color = appearance.text,
-                        style = MaterialTheme.typography.bodyMedium.copy(shadow = appearance.textShadow))
-                    if (!privateLoading) TextButton(onClick = if (privateFailed) onRetryPrivateSpace else onPrivateSpaceSettings) {
-                        Text(stringResource(if (privateFailed) R.string.retry else R.string.private_space_setup), color = appearance.text)
+                    is DrawerItem.Folder -> if (item.folder.isAppStack && appStackContent != null) appStackContent(item.folder) else FolderRow(
+                        showLabel = listAppearance.showNames(favorites = false),
+                        folder = item.folder,
+                        app = folderApps[item.folder.id] ?: item.folder.asApp(),
+                        notifications = notificationsFor(folderApps[item.folder.id] ?: item.folder.asApp()),
+                        highlighted = highlightedAppKey == item.folder.key,
+                        onOpen = { onOpenFolder(item.folder, it) },
+                        onLongClick = { onEditFolder(item.folder) },
+                        onDrag = { bounds, expanded -> onFolderDrag(item.folder, bounds, expanded) },
+                        onDragEnd = onFolderDragEnd,
+                        onSwipeLeft = rowGestures.onOpenFirst?.let { open -> { bounds ->
+                            open(folderApps[item.folder.id] ?: item.folder.asApp(), bounds)
+                        } },
+                    )
+                    is DrawerItem.PrivateApp -> LauncherAppRow(
+                        showLabel = listAppearance.showNames(favorites = false, insideFolder = true),
+                        app = item.app, onClick = { onLaunchApp(item.app) }, onLongClick = { onAppDetails(item.app) },
+                        onSwipeRight = { if (privateAppsPublic) onAppShortcuts(item.app, it) },
+                        gestures = if (privateAppsPublic) rowGestures else AppRowGestures(onLaunchAt = rowGestures.onLaunchAt),
+                        highlighted = highlightedAppKey == item.app.key,
+                        modifier = Modifier.animateItem(fadeOutSpec = null),
+                    )
+                    DrawerItem.WorkStatus -> Column(Modifier.padding(start = LauncherLayout.ContentInset, bottom = 12.dp)) {
+                        Text(stringResource(R.string.work_profile_no_apps), Modifier.padding(vertical = 12.dp), color = appearance.text,
+                            style = MaterialTheme.typography.bodyMedium.copy(shadow = appearance.textShadow))
+                        TextButton(onClick = onWorkProfileSettings) { Text(stringResource(R.string.work_profile_setup), color = appearance.text) }
+                    }
+                    DrawerItem.PrivateStatus -> Column(Modifier.padding(start = LauncherLayout.ContentInset, bottom = 12.dp)) {
+                        Text(stringResource(when { privateLoading -> R.string.private_space_loading
+                            privateFailed -> R.string.private_space_unavailable; else -> R.string.private_space_empty }),
+                            Modifier.padding(vertical = 12.dp), color = appearance.text,
+                            style = MaterialTheme.typography.bodyMedium.copy(shadow = appearance.textShadow))
+                        if (!privateLoading) TextButton(onClick = if (privateFailed) onRetryPrivateSpace else onPrivateSpaceSettings) {
+                            Text(stringResource(if (privateFailed) R.string.retry else R.string.private_space_setup), color = appearance.text)
+                        }
+                    }
+            }
+                if (drawSideLetter) {
+                    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                    val gutter = listAppearance.startPadding
+                    Box(Modifier.matchParentSize()) {
+                        Box(
+                            Modifier.align(Alignment.CenterStart).width(gutter)
+                                .absoluteOffset(x = if (rtl) gutter else -gutter)
+                                .testTag("section_side:${item.section}"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            val category = model.categorySections[item.section]
+                            SideSectionLetter(
+                                label = if (category != null) categoryLabel(category) else when (item.section) {
+                                    FolderSection -> "◇"
+                                    GraceSection -> "G"
+                                    else -> item.section
+                                },
+                                category = category,
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SideSectionLetter(label: String, category: AppCategory?) {
+    val labelStyle = listLabelStyle()
+    if (category != null) {
+        CategoryIndicator(
+            category.icon,
+            modifier = Modifier.size(16.dp),
+            tint = labelStyle.color,
+            contentDescription = label,
+        )
+    } else {
+        Text(
+            label,
+            color = labelStyle.color,
+            style = TextStyle(fontFamily = labelStyle.fontFamily, fontSize = 16.sp, lineHeight = 20.sp,
+                fontWeight = FontWeight.Normal, shadow = LocalLauncherAppearance.current.textShadow),
+            maxLines = 1, softWrap = false, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
